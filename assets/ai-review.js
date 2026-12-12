@@ -26,7 +26,8 @@
     const dlg=make('dialog','ai-review-dialog paper');
     dlg.setAttribute('aria-labelledby','ai-review-heading');
     const heading=make('h2','mincho','AIに解説を聞く');heading.id='ai-review-heading';
-    const summary=make('p','ai-review-question',data.question);
+    const summary=make('p','ai-review-question readable-copy',data.question);
+    if(typeof promptLines==='function')summary.innerHTML=promptLines(data.question);
     const info=make('p','ai-review-info','相談先に渡すのは、この問題・回答・正解と解説に必要な情報だけです。');
     const actions=make('div','ai-review-options');
     const gpt=make('a','ai-review-target','ChatGPT');

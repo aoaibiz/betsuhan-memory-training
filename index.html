@@ -19,14 +19,14 @@
 *{box-sizing:border-box;margin:0;padding:0}
 html{line-break:strict;background:var(--washi);-webkit-text-size-adjust:100%;transition:background-color var(--m-screen) var(--ease-out)}
 html[data-layer=ura]{background:var(--yoru)}
-body{background:transparent;color:var(--sumi);font-family:var(--gothic);line-height:1.7;font-size:15px;word-break:auto-phrase;text-wrap:pretty;overflow-x:hidden;-webkit-tap-highlight-color:transparent;min-height:100dvh}
+body{background:transparent;color:var(--sumi);font-family:var(--gothic);line-height:1.7;font-size:15px;word-break:normal;overflow-wrap:break-word;text-wrap:wrap;overflow-x:hidden;-webkit-tap-highlight-color:transparent;min-height:100dvh}
 body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:1;opacity:.04;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
 html[data-layer=ura] body::before{opacity:0}
 #app{position:relative;min-height:100dvh}
 #app[data-layer=ura]{color:var(--moon)}
-h1,h2,h3{text-wrap:balance;line-height:1.4;font-weight:700;word-break:keep-all;word-break:auto-phrase;overflow-wrap:anywhere}
+h1,h2,h3{text-wrap:wrap;line-height:1.4;font-weight:700;word-break:normal;overflow-wrap:break-word}
 .mincho{font-family:var(--mincho)}
-.nb{white-space:nowrap}
+.nb{display:inline-block;max-inline-size:100%;white-space:normal}
 .center{text-align:center}
 button,input,select{font:inherit;color:inherit}
 button{background:none;border:none;cursor:pointer;min-height:44px;touch-action:manipulation;transition:transform var(--m-press) var(--ease-out)}
@@ -86,15 +86,15 @@ svg.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;str
 .sec>h2{font-size:19px;margin-bottom:16px;font-family:var(--mincho);letter-spacing:.08em}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--hair);font-size:14px}
 .kv:last-child{border-bottom:none}
-.kv b{text-align:right;min-width:0;word-break:keep-all;word-break:auto-phrase;overflow-wrap:anywhere}
-.kv span{color:var(--sumi-2);min-width:0;word-break:keep-all;word-break:auto-phrase;overflow-wrap:anywhere}
+.kv>b{text-align:right;min-width:0;word-break:normal;overflow-wrap:break-word}
+.kv>span{color:var(--sumi-2);min-width:0;word-break:normal;overflow-wrap:break-word}
 .rowbtn{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:20px;border:1px solid var(--hair);border-radius:var(--r-card);background:var(--washi-card);min-height:64px}
 .rowbtn small{display:block;color:var(--sumi-2)}
 .rowbtn .arr{margin-left:auto;color:var(--ai);font-weight:700}
 .rowbtn svg.ic{color:var(--ai)}
 .btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 .btnrow.center{justify-content:center}
-.note{font-size:12px;color:var(--sumi-2);margin-top:8px;word-break:keep-all;word-break:auto-phrase;overflow-wrap:anywhere}
+.note{font-size:12px;color:var(--sumi-2);margin-top:8px;word-break:normal;overflow-wrap:break-word}
 .notice{padding:12px 14px;border:1px solid var(--shu);border-radius:var(--r-input);background:var(--washi-card);color:var(--sumi);font-size:13px;margin:12px 0;line-height:1.7}
 
 /* ===== キービジュアル帯 ===== */
@@ -151,7 +151,7 @@ svg.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;str
 @keyframes out{to{opacity:0;transform:translateY(-4px)}}
 .brief h3{font-size:18px;margin-top:10px}
 .brief dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:14px;margin:14px 0}
-.brief dd{word-break:keep-all;word-break:auto-phrase;overflow-wrap:anywhere}
+.brief dd{word-break:normal;overflow-wrap:break-word}
 .brief dt{color:var(--sumi-2)}
 
 /* 自由訓練・配属審査の入口 */
@@ -251,7 +251,7 @@ svg.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;str
 .verdict .outcome{width:min(100%,164px);min-height:128px;flex:none;margin:0}
 .verdict .outcome svg{width:32px;height:32px}
 .wd-answers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
-.wd-answers .btn{padding:0 4px;letter-spacing:0;white-space:nowrap;border:1px solid var(--hair-2);background:var(--washi-card);color:var(--sumi);font-weight:700;border-radius:var(--r-input);min-height:52px}
+.wd-answers .btn{padding:0 4px;letter-spacing:0;white-space:normal;border:1px solid var(--hair-2);background:var(--washi-card);color:var(--sumi);font-weight:700;border-radius:var(--r-input);min-height:52px}
 .wd-date{font-size:clamp(22px,6vw,32px);font-variant-numeric:tabular-nums;margin-bottom:4px}
 .wd-reference{margin-top:18px;border:1px solid var(--yoru-line);border-radius:var(--r-card);padding:6px 18px 14px;background:var(--yoru-panel);color:var(--moon)}
 #app[data-layer=omote] .wd-reference{border-color:var(--hair);background:var(--washi-card);color:var(--sumi)}
@@ -278,7 +278,7 @@ svg.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;str
 /* 記録・設定 */
 table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.5}
 th,td{padding:12px 8px;border-bottom:1px solid var(--hair);text-align:left;vertical-align:top}
-td{word-break:keep-all;word-break:auto-phrase;overflow-wrap:anywhere}
+td{word-break:normal;overflow-wrap:break-word}
 th{color:var(--sumi-2);font-weight:400;font-size:12px}
 @media(max-width:639px){
   .rectable table,.rectable tbody,.rectable tr,.rectable td{display:block}
@@ -342,7 +342,7 @@ select{min-height:48px;border-radius:var(--r-input);background:var(--washi-card)
 .genre-icon img{width:26px;height:26px;}
 .mission-kicker{margin:0 0 10px;color:#5b4e3b;font-size:13px;font-weight:700}
 @media(min-width:900px){.mission-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.iq-answers{grid-template-columns:repeat(2,minmax(0,1fr))}.iq-prompt{font-size:clamp(19px,3vw,27px);line-height:1.7;overflow-wrap:anywhere}.iq-explain+.iq-explain{margin-top:10px}
+.iq-answers{grid-template-columns:repeat(2,minmax(0,1fr))}.iq-explain+.iq-explain{margin-top:10px}
 @media(max-width:650px){.mission-cards,.mission-genres{grid-template-columns:1fr;gap:12px}}
 @media(hover:hover){.mission-card:hover,.genre-card:hover{border-color:#855734;background:#fffaf0}.mission-card:hover .mission-arrow,.genre-card:hover .mission-arrow{background:#ede0c8}}
 
@@ -364,7 +364,7 @@ dialog.ai-review-dialog{position:fixed;inset:0;margin:auto;height:fit-content}
 .ai-review-dialog{width:min(440px,calc(100% - 26px));max-height:min(82dvh,660px);overflow:auto;padding:clamp(16px,4vw,24px);box-sizing:border-box;border:1px solid #b5a17d;border-radius:14px;background:#fbf7ee;color:#2c271e;}
 .ai-review-dialog::backdrop{background:#221b16aa}
 .ai-review-dialog h2{margin:0 0 12px}
-.ai-review-question{font-size:14px;padding:10px 12px;background:#eee4d1;border-radius:7px;overflow-wrap:anywhere}
+.ai-review-question{font-size:14px;padding:10px 12px;background:#eee4d1;border-radius:7px;overflow-wrap:break-word}
 .ai-review-info,.ai-review-feedback{font-size:12px;color:#62543e;line-height:1.6;margin:8px 0;}
 .ai-review-options{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 7px;}
 .ai-review-target{flex:1 1 118px;display:grid;place-items:center;min-height:46px;padding:7px;text-align:center;text-decoration:none;font-size:14px;font-weight:800;background:#27394b;color:#fff;border:1px solid #27394b;border-radius:8px;cursor:pointer}
@@ -374,13 +374,44 @@ button.ai-review-target{background:#f7ecd6;color:#58401f;border-color:#ad9366;}
 /* Generated mission details */
 .field-face{width: min(42vw, 160px);height:auto;display:block;margin:0 auto 12px;border-radius:16px}
 .field-person{text-align:center;min-height:230px;padding:12px 0}
-.field-person p,.field-tape p{line-height:1.7;overflow-wrap:anywhere}
+.field-person p,.field-tape p{line-height:1.7;overflow-wrap:break-word}
 .field-person .qtext{margin:.35em 0}
 .field-number{display:grid;gap:.6rem;max-width:320px}
 .field-number input{font:inherit;font-size:1.125rem;min-height:46px;background:#fffaf0;color:#252018;border:1px solid #867354;border-radius:8px;padding:8px 12px}
 .field-input-error{margin:0;color:#8b3028}
 .field-tape{margin:1em 0 0}
 .field-tape summary{cursor:pointer;padding:10px 0}
+
+/* Japanese typesetting: normal kinsoku everywhere; semantic no-wrap only on short data units. */
+h1,h2,h3,.kv>b,.kv>span,.note,.brief dd,td{
+  word-break:normal;overflow-wrap:break-word;line-break:strict
+}
+.eyebrow,.en,.rowbtn>span,.stage>.stx,.mission-card-info>*{min-inline-size:0}
+.readable-copy{word-break:normal;overflow-wrap:break-word;line-break:strict;text-wrap:wrap;font-variant-numeric:tabular-nums}
+.type-unit{display:inline-block;white-space:nowrap;overflow-wrap:normal;word-break:normal;vertical-align:baseline}
+.qtext.readable-copy,.iq-prompt.readable-copy{font:700 clamp(17px,4.75vw,22px)/1.65 var(--gothic);letter-spacing:.015em;margin-bottom:14px}
+.wd-date.readable-copy{font-size:clamp(20px,5.6vw,30px);margin-bottom:4px}
+.prompt-context{display:block;font-size:.88em;font-weight:550;line-height:1.65}
+.prompt-context + .prompt-context{margin-top:.28em}
+.prompt-context + .prompt-ask{margin-top:.55em}
+.prompt-ask{display:block}
+.prompt-data{display:block;margin-top:.45em;padding:.4em .75em;border-inline-start:2px solid var(--hair-2);font-size:.9em;font-weight:650}
+.prompt-row{display:block}.prompt-row + .prompt-row{margin-top:.22em}
+.field-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 18px}
+.field-fact{display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;padding:8px 10px;border:1px solid var(--hair);border-radius:8px;background:var(--washi-card)}
+.field-fact dt{font:650 12px/1.4 var(--gothic);color:var(--sumi-2)}
+.field-fact dd{font:700 clamp(15px,4.3vw,19px)/1.45 var(--gothic);margin:0;color:var(--sumi)}
+@media(max-width:365px){.field-facts{grid-template-columns:1fr;gap:5px}.field-fact{flex-direction:row;justify-content:space-between;align-items:center;gap:8px;padding:6px 9px}}
+.field-ask{margin-top:6px}
+.wd-answers .btn{white-space:normal;word-break:normal;overflow-wrap:break-word;line-break:strict;line-height:1.45;padding:8px 6px}
+.wd-answers.iq-answers.wide-labels{grid-template-columns:1fr}
+@media(min-width:680px){.wd-answers.iq-answers.wide-labels{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.review-question{font-size:14px;font-weight:700;line-height:1.6;margin:0 0 6px}
+.review-answers{display:flex;flex-wrap:wrap;column-gap:14px;row-gap:2px;margin-bottom:6px}
+.review-answers>span{max-inline-size:100%}
+.wd-math.readable-copy,.review-item .wd-math{font-size:13px;line-height:1.65}
+.field-tape p{white-space:pre-line}
+.ai-review-question.readable-copy{overflow-wrap:break-word}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
@@ -676,7 +707,7 @@ function wdTitle(){return nb('曜日当て')+nb('・'+WD_LEVELS[wd.level].name.s
 function wdPlay(){
   const i=wd.answers.length,x=wd.dates[i];
   return playScreen({back:'wd-leave',eyebrow:'任務遂行中'+(wd.retry?'・復習':''),title:wdTitle(),flow:FLOW_PLAIN,step:1,
-   body:'<p class="qcount">問 '+(i+1)+' / 5</p><h2 class="qtext wd-date" tabindex="-1" data-wd-focus>'+wdLabel(x)+'</h2><p class="sub">この日は何曜日？</p><div class="wd-answers" role="group" aria-label="曜日を回答">'+WD_NAMES.map((n,k)=>btn(n,'wd-answer',false,'data-value="'+k+'"')).join('')+'</div>',
+   body:'<p class="qcount">問 '+(i+1)+' / 5</p><h2 class="qtext wd-date readable-copy" tabindex="-1" data-wd-focus>'+formatReadable(wdLabel(x))+'</h2><p class="sub">この日は何曜日？</p><div class="wd-answers" role="group" aria-label="曜日を回答">'+WD_NAMES.map((n,k)=>btn(n,'wd-answer',false,'data-value="'+k+'"')).join('')+'</div>',
    after:wdReference()});
 }
 function wdStamp(){
@@ -689,7 +720,7 @@ function wdResult(){
   const items=wd.dates.map((x,i)=>{
     const c=wdCalc(x),ok=wd.answers[i]===c.answer;
     const reason=c.adjust?'うるう年の1・2月なので −1。':wdLeap(x.y)?'うるう年でも3月以降なので −1 しない。':'平年なので −1 しない。';
-    return kv(wdLabel(x),ok?'正解':'不正解')+'<p class="wd-math">'+[c.yy,c.q,c.code,x.d,c.century].join(' ＋ ')+(c.adjust?' − 1':'')+' ＝ '+c.total+'<br>÷ 7 の余り '+c.answer+'。'+reason+'</p>';
+    return kv(wdLabel(x),ok?'正解':'不正解')+'<p class="wd-math readable-copy">'+formatReadable([c.yy,c.q,c.code,x.d,c.century].join(' ＋ ')+(c.adjust?' − 1':'')+' ＝ '+c.total)+'<br>'+formatReadable('÷ 7 の余り '+c.answer+'。'+reason)+'</p>';
   }).join('');
   const bad=wd.dates.map((x,i)=>({x,c:wdCalc(x),a:wd.answers[i]})).filter(o=>o.a!==o.c.answer);
   return dossier({stamp:outcomeHTML(wd.score,wd.dates.length,wd.retry),title:nb('曜日当て')+nb('・'+lv)+nb('（'+topic+'）'),sub:wd.retry?'':'初見の記録です。',items,
@@ -704,15 +735,57 @@ function wdRecordPanel(){
   return '<div class="card rectable"><table><thead><tr><th>ステージ</th><th>区分</th><th>初見ベスト</th><th>状態</th></tr></thead><tbody>'+WD_LEVELS.map((l,i)=>{const r=wdStats[i];return '<tr><td>'+esc('曜日当て・'+l.name.split('：')[0])+'</td><td>'+(r?'自由訓練':'—')+'</td><td>'+(r?.best!=null?r.best+' / 5':'—')+'</td><td>'+(r?.cleared?(r.freshClear?'クリア':'旧版クリア'):r?'開始済み':wdUnlocked(i)?'未挑戦':'未解放')+'</td></tr>'}).join('')+'</tbody></table></div>';
 }
 
+
+/* Presentation only. The original prompts remain the scoring/history/AI inputs. */
+const READABLE_UNIT = /(?:[0-9０-９]{4}年[0-9０-９]{1,2}月[0-9０-９]{1,2}日|[0-9０-９]{1,2}[:：][0-9０-９]{2}|[¥￥]?[0-9０-９]+(?:[,，][0-9０-９]{3})*(?:[.．][0-9０-９]+)?(?:[ \u00A0]?(?:万円|千円|億円|円|か月|ヶ月|分間|時間|年間|秒間|kg|km|cm²|cm|mm²|mm|mL|g|％|%|年|月|日|時|分|秒|人|個|枚|本|箱|件|回|問|点|倍|割|桁))?)/g;
+function formatReadable(value){
+ const text=String(value??'');
+ let start=0,out='';
+ for(const m of text.matchAll(READABLE_UNIT)){
+   out+=esc(text.slice(start,m.index));
+   const short=m[0].length<=18;
+   out+=short?'<span class="type-unit">'+esc(m[0])+'</span>':esc(m[0]);
+   start=m.index+m[0].length;
+ }
+ return out+esc(text.slice(start));
+}
+function promptLines(value){
+ const raw=String(value??'');
+ const parts=raw.split(/(?<=。)(?![」』）)])/u).map(s=>s.trim()).filter(Boolean);
+ const tail=parts[parts.length-1]||'';
+ const withData=/^(.+[？?])\s+([0-9０-９].*)$/u.exec(tail);
+ if(parts.length===1&&!withData)return formatReadable(tail);
+ const prefix=parts.slice(0,-1).map(part=>'<span class="prompt-context">'+formatReadable(part)+'</span>').join('');
+ const ask='<span class="prompt-ask">'+formatReadable(withData?withData[1]:tail)+'</span>';
+ const data=withData?'<span class="prompt-data">'+withData[2].split(/\s+／\s+/).map(row=>'<span class="prompt-row">'+formatReadable(row)+'</span>').join('')+'</span>':'';
+ return prefix+ask+data;
+}
+function wideOptions(options){return options.some(o=>String(o).length>=12)?' wide-labels':''}
+function fieldFacts(q,id){
+ if(!q.presentation?.facts?.length)return '';
+ return '<dl class="field-facts"'+(id?' id="'+id+'"':'')+' aria-label="問題の条件">'+q.presentation.facts.map(({label,value})=>'<div class="field-fact"><dt class="readable-copy">'+formatReadable(label)+'</dt><dd class="readable-copy">'+formatReadable(value)+'</dd></div>').join('')+'</dl>';
+}
+function fieldPrompt(q){
+ const attributes=' data-field-focus tabindex="-1"';
+ if(!q.presentation?.facts?.length)return '<h2 class="qtext iq-prompt readable-copy"'+attributes+'>'+promptLines(q.prompt)+'</h2>';
+ return fieldFacts(q,'field-prompt-facts')+'<h2 class="qtext iq-prompt readable-copy field-ask"'+attributes+' aria-describedby="field-prompt-facts">'+formatReadable(q.presentation.ask)+'</h2>';
+}
+function reviewCopy(q,given,why){
+ return (q.presentation?.facts?.length?fieldFacts(q)+'<p class="review-question readable-copy">'+formatReadable(q.presentation.ask)+'</p>':
+    '<p class="review-question readable-copy">'+promptLines(q.prompt)+'</p>')+
+   '<div class="review-answers readable-copy"><span>正解：'+formatReadable(q.answer)+'</span><span>あなたの回答：'+formatReadable(given)+'</span></div>'+
+   '<p class="wd-math readable-copy">'+promptLines(why)+'</p>';
+}
+
 /* IQ drill presentation uses the same verdict and launch controls as other missions. */
 function iqPlay(){
   const i=iq.answers.length,q=iq.questions[i],lv=IQ_LEVELS[iq.level];
   return playScreen({back:'iq-leave',eyebrow:'推理任務',title:'IQチャレンジ・'+lv.name,flow:FLOW_PLAIN,step:1,
-    body:'<p class="qcount">問 '+(i+1)+' / '+IQ_N+'</p><h2 class="qtext iq-prompt" tabindex="-1" data-iq-focus>'+esc(q.prompt)+'</h2><div class="wd-answers iq-answers" role="group" aria-label="選択肢">'+q.options.map(v=>btn(esc(v),'iq-answer',false,'data-value="'+esc(v)+'"')).join('')+'</div>'});
+    body:'<p class="qcount">問 '+(i+1)+' / '+IQ_N+'</p><h2 class="qtext iq-prompt readable-copy" tabindex="-1" data-iq-focus>'+promptLines(q.prompt)+'</h2><div class="wd-answers iq-answers'+wideOptions(q.options)+'" role="group" aria-label="選択肢">'+q.options.map(v=>btn(formatReadable(v),'iq-answer',false,'data-value="'+esc(v)+'"')).join('')+'</div>'});
 }
 function iqResult(){
   const lv=IQ_LEVELS[iq.level],next=iq.level+1,go=iq.score===IQ_N&&IQ_LEVELS[next];
-  const answers=iq.questions.map((q,i)=>'<div class="iq-explain">'+kv('問 '+(i+1),q.answer===iq.answers[i]?'正解':'不正解')+'<p class="wd-math">'+esc(q.prompt)+'<br>正解：'+esc(q.answer)+' ／ あなたの回答：'+esc(iq.answers[i])+'<br>'+esc(q.why)+'</p>'+(q.answer===iq.answers[i]?'':aiReviewButton('IQチャレンジ・'+lv.name,q.prompt,iq.answers[i],q.answer,q.why))+'</div>').join('');
+  const answers=iq.questions.map((q,i)=>'<div class="iq-explain">'+kv('問 '+(i+1),q.answer===iq.answers[i]?'正解':'不正解')+reviewCopy(q,iq.answers[i],q.why)+(q.answer===iq.answers[i]?'':aiReviewButton('IQチャレンジ・'+lv.name,q.prompt,iq.answers[i],q.answer,q.why))+'</div>').join('');
   return dossier({stamp:outcomeHTML(iq.score,IQ_N,false),title:'IQチャレンジ・'+lv.name,sub:'これは推理力の練習です。正式なIQ値は測定しません。',items:kv('今回の分野',esc(lv.topic)),after:'<div class="sec"><h2>全問の解き方</h2><div class="card paper">'+answers+'</div></div>',trip:iq.score===IQ_N?'<p class="sub">全問正解。</p>':kv('見直す問題',iq.questions.map((q,i)=>q.answer===iq.answers[i]?'':String(i+1)).filter(Boolean).join('、')),
     notice:iq.saved?'':'<p class="notice">端末に成績を保存できませんでした。</p>',
     next:btn(go?'次のステージへ':'再挑戦（新しい問題）','event-start',true,'data-event="iq" data-stage="'+(go?next:iq.level)+'"','btn-wide'),
@@ -821,7 +894,7 @@ function fieldPlay(){
   body='<p class="qcount">招待客 '+(r.card+1)+' / '+pack.cards.length+'</p><div class="field-person">'+fieldFace(c.face)+'<h2 class="qtext" tabindex="-1" data-field-focus>'+esc(c.name)+'</h2>'+(r.level>0?'<p>'+esc(c.fact)+'</p>':'')+'</div>';
  }else if(phase==='distractor'){
   const q=pack.interlude;
-  body='<h2 class="qtext" tabindex="-1" data-field-focus>'+esc(q.prompt)+'</h2><p>この確認は採点されません。</p><div class="wd-answers">'+q.options.map(n=>btn(esc(n),'field-distractor')).join('')+'</div>';
+  body='<h2 class="qtext readable-copy" tabindex="-1" data-field-focus>'+promptLines(q.prompt)+'</h2><p>この確認は採点されません。</p><div class="wd-answers">'+q.options.map(n=>btn(esc(n),'field-distractor')).join('')+'</div>';
  }else if(phase==='listen'){
   body='<h2 class="qtext" tabindex="-1" data-field-focus>音声を受信中</h2><p class="field-audio-status" role="status">再生が終わると問題が表示されます。</p>';
  }else if(phase==='audio-error'){
@@ -830,9 +903,9 @@ function fieldPlay(){
   body='<h2 class="qtext" tabindex="-1" data-field-focus>任務が中断されました</h2><p>見聞きした問題は採点しません。</p>'+btn('新しい問題で再挑戦','event-start',true,'data-event="'+cfg.id+'" data-stage="'+r.level+'"');
  }else{
   const q=pack.questions[r.answers.length];
-  body='<p class="qcount">問 '+(r.answers.length+1)+' / 5</p>'+(q.face?fieldFace(q.face):'')+'<h2 class="qtext iq-prompt" data-field-focus tabindex="-1">'+esc(q.prompt)+'</h2>'+
+  body='<p class="qcount">問 '+(r.answers.length+1)+' / 5</p>'+(q.face?fieldFace(q.face):'')+fieldPrompt(q)+
    (q.numberInput?'<form data-field-number class="field-number"><label for="field-amount">答え（数字のみ）</label><input id="field-amount" type="text" inputmode="numeric" autocomplete="off" required maxlength="24">'+
-    '<button class="btn primary" type="submit">回答する</button><p class="field-input-error" role="status"></p></form>':'<div class="wd-answers iq-answers" role="group" aria-label="選択肢">'+q.options.map(v=>btn(esc(v),'field-answer',false,'data-value="'+esc(v)+'"')).join('')+'</div>');
+    '<button class="btn primary" type="submit">回答する</button><p class="field-input-error" role="status"></p></form>':'<div class="wd-answers iq-answers'+wideOptions(q.options)+'" role="group" aria-label="選択肢">'+q.options.map(v=>btn(formatReadable(v),'field-answer',false,'data-value="'+esc(v)+'"')).join('')+'</div>');
  }
  return playScreen({back:'field-leave',eyebrow:esc(cfg.en),title:esc(cfg.name+'・'+FIELD_LEVELS[r.level]),flow:cfg.id==='mental'?FLOW_PLAIN:FIELD_FLOW,step:phase==='report'?(cfg.id==='mental'?1:2):1,body});
 }
@@ -857,10 +930,10 @@ function fieldResult(){
  const title=cfg.name+'・'+FIELD_LEVELS[level],next=r.saved&&r.score===5&&level<2;
  const answers=pack.questions.map((q,i)=>{
   const ok=String(q.answer)===r.answers[i];
-  return '<div class="iq-explain">'+kv('問 '+(i+1),ok?'正解':'不正解')+'<p class="wd-math">'+esc(q.prompt)+'<br>正解：'+esc(q.answer)+' ／ あなたの回答：'+esc(r.answers[i])+'<br>'+esc(q.explanation)+'</p>'+
+  return '<div class="iq-explain">'+kv('問 '+(i+1),ok?'正解':'不正解')+reviewCopy(q,r.answers[i],q.explanation)+
    (!ok&&cfg.id!=='reception'?aiReviewButton(title,q.prompt,r.answers[i],q.answer,q.explanation):'')+'</div>';
  }).join('');
- const tape=cfg.id==='radio'?'<details class="field-tape"><summary>受信音声を文字で見直す</summary><p>'+esc(pack.transcript)+'</p></details>':'';
+ const tape=cfg.id==='radio'?'<details class="field-tape"><summary>受信音声を文字で見直す</summary><p class="readable-copy">'+formatReadable(pack.transcript)+'</p></details>':'';
  return dossier({stamp:outcomeHTML(r.score,5,false),title:esc(title),items:kv('今回の分野',esc(cfg.topics[level])),after:'<div class="sec"><h2>全問の見直し</h2><div class="card paper">'+answers+tape+'</div></div>',
   notice:r.saved?'':'<p class="notice">成績を端末に保存できませんでした。次の難易度は解放していません。</p>',
   next:btn(next?'次のステージへ':'再挑戦（新しい問題）','event-start',true,'data-event="'+cfg.id+'" data-stage="'+(next?level+1:level)+'"','btn-wide'),
@@ -1054,8 +1127,8 @@ function sealView(){
 function question(){
   const q=state.round.questions[state.index],total=state.round.questions.length,multi=q.type==='multi',v=state.draft;
   const form=q.type==='input'?'<div class="input-wrap"><label for="answer" class="sr-only">回答</label><input id="answer" autocomplete="off" autocorrect="off" spellcheck="false" inputmode="numeric" maxlength="'+(q.format==='time'?5:4)+'" placeholder="0000" value="'+esc(v??'')+'"><p class="sub">'+(q.format==='time'?'24時間表記の4桁（例：0930）':'0から始まる場合も4桁で入力')+'</p></div>'
-    :'<div class="choices'+(q.options.length>4?' two':'')+'" role="group" aria-label="回答の選択肢">'+q.options.map(o=>{const sel=multi?Array.isArray(v)&&v.includes(o):v===o,col=q.swatches?COLORS.find(c=>N[c]===o):null;return '<button class="choice" data-action="choose" data-value="'+esc(o)+'" aria-pressed="'+sel+'"><span class="dot" aria-hidden="true"></span>'+(col?'<span class="swatch" style="background:'+CHEX[col]+'"></span>':'')+'<span>'+esc(o)+'</span></button>'}).join('')+'</div>';
-  const body='<p class="qcount">質問 '+(state.index+1)+' / '+total+'</p><h2 class="qtext">'+esc(q.text)+'</h2>'+(multi?'<p class="sub">'+(Array.isArray(v)?v.length:0)+' / '+q.count+' 選択</p>':'')+form+'<div class="btnrow">'+btn(state.index===total-1?'報告して審査を受ける':'次の質問へ','answer',true,'id="answer-btn" '+(valid(q,v)?'':'disabled'))+btn('分からない／未回答で進む','skip')+'</div>';
+    :'<div class="choices'+(q.options.length>4?' two':'')+'" role="group" aria-label="回答の選択肢">'+q.options.map(o=>{const sel=multi?Array.isArray(v)&&v.includes(o):v===o,col=q.swatches?COLORS.find(c=>N[c]===o):null;return '<button class="choice" data-action="choose" data-value="'+esc(o)+'" aria-pressed="'+sel+'"><span class="dot" aria-hidden="true"></span>'+(col?'<span class="swatch" style="background:'+CHEX[col]+'"></span>':'')+'<span class="readable-copy">'+formatReadable(o)+'</span></button>'}).join('')+'</div>';
+  const body='<p class="qcount">質問 '+(state.index+1)+' / '+total+'</p><h2 class="qtext readable-copy">'+promptLines(q.text)+'</h2>'+(multi?'<p class="sub">'+(Array.isArray(v)?v.length:0)+' / '+q.count+' 選択</p>':'')+form+'<div class="btnrow">'+btn(state.index===total-1?'報告して審査を受ける':'次の質問へ','answer',true,'id="answer-btn" '+(valid(q,v)?'':'disabled'))+btn('分からない／未回答で進む','skip')+'</div>';
   return playScreen({back:'leave',eyebrow:modeLabel(),title:memTitle(),flow:FLOW_OBSERVE,step:3,body});
 }
 function valid(q,v){if(q.type==='multi')return Array.isArray(v)&&v.length===q.count;if(q.type==='input'){let x=normalize(q,v);return q.format==='time'?/^\d{2}:\d{2}$/.test(x)&&+x.slice(0,2)<24&&+x.slice(3)<60:/^\d{4}$/.test(x)}return typeof v==='string'&&q.options.includes(v)}
