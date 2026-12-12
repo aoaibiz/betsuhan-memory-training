@@ -17,7 +17,7 @@ const server=createServer(async(req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try {
-  const base='http://127.0.0.1:'+server.address().port;
+  const base=process.env.TEST_URL||'http://127.0.0.1:'+server.address().port;
   browser=await chromium.launch({headless:true,...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{})});
   const action=(page,a)=>page.locator('button[data-action="'+a+'"]');
   const root=page=>page.locator('main');
@@ -32,7 +32,19 @@ try {
     assert.equal(horizontal,false,'horizontal overflow');assert.equal(warning,0,'small retry control');
   };
   const start=async(page,event,id)=>{
-    await page.locator('button[data-action="mission"]:visible').first().click();
+    await page.locator('nav button[data-action="mission"]:visible').first().click();
+    assert.deepEqual(await page.locator('.mission-card').evaluateAll(nodes=>nodes.map(n=>n.dataset.event)),['memory','weekday','iq'],'Add browser freshness/entry coverage before introducing another card');
+    assert.equal(await action(page,'brief-open').count(),0);
+    await page.locator('.mission-card img').evaluateAll(imgs=>Promise.all(imgs.map(i=>i.decode())));
+    await bounds(page);
+    await page.locator('.mission-card[data-event="'+event+'"]').click();
+    if(event==='memory'){
+      assert.equal(await page.locator('.genre-card').count(),4);
+      assert.equal(await action(page,'brief-open').count(),0);
+      await page.locator('.genre-card[data-group="'+id.split('-')[1]+'"]').click();
+      assert.equal(await action(page,'brief-open').count(),5);
+    } else assert.equal(await action(page,'brief-open').count(),3);
+    await bounds(page);
     await page.locator('button[data-action="brief-open"][data-event="'+event+'"][data-stage="'+id+'"]').click();
     await page.locator('button[data-action="event-start"][data-event="'+event+'"][data-stage="'+id+'"]').click();
   };
@@ -76,6 +88,23 @@ try {
     }
     return dates;
   };
+  const runIQ=async(page,pass,level)=>{
+    if(level!==undefined)assert.match(await page.locator('#h-play').innerText(),new RegExp(['初級','中級','上級'][level]));
+    const prompts=[];
+    for(let i=0;i<5;i++){
+      const prompt=await page.locator('.iq-prompt').innerText();
+      prompts.push(prompt);
+      const answer=await page.evaluate(()=>iq.questions[iq.answers.length].answer);
+      const opts=action(page,'iq-answer');
+      assert.equal(await opts.count(),4);
+      const target=pass||i>0?opts.filter({hasText:new RegExp('^'+answer+'$')}):opts.filter({hasNotText:new RegExp('^'+answer+'$')}).first();
+      await target.click();
+    }
+    await expectOutcome(page,pass?'合格':'失敗');
+    assert.equal(await page.locator('.iq-explain').count(),5);
+    await bounds(page);
+    return prompts;
+  };
   for(const width of [320,390,430,1280]){
     const page=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});
     const errors=[];page.on('pageerror',err=>errors.push(err.message));
@@ -107,6 +136,17 @@ try {
     await passMemory(page,board4);
     await report(page);await expectOutcome(page,'合格');await bounds(page);
     assert.equal(await page.getByRole('button',{name:'次のステージへ',exact:true}).count(),1);
+    const memNext=page.getByRole('button',{name:'次のステージへ',exact:true});
+    assert.equal(await memNext.getAttribute('data-stage'),'memory-instant-10');
+    await page.getByRole('button',{name:'難易度選択へ'}).click();
+    assert.match(await page.locator('[data-stage="memory-instant-20"]').innerText(),/合格/);
+    assert.equal(await page.locator('[data-stage="memory-instant-10"]').isEnabled(),true);
+    assert.equal(await page.locator('[data-stage="memory-instant-5"]').isDisabled(),true);
+    await page.getByRole('button',{name:'ジャンル選択へ'}).click();
+    assert.equal(await page.locator('.genre-card').count(),4);
+    await page.getByRole('button',{name:'任務一覧へ'}).click();
+    assert.deepEqual(await page.locator('.mission-card').evaluateAll(nodes=>nodes.map(n=>n.dataset.event)),['memory','weekday','iq'],'Add browser freshness/entry coverage before introducing another card');
+    if(process.env.SCREENSHOT_DIR) await page.screenshot({path:process.env.SCREENSHOT_DIR+'/missions-'+width+'.png',fullPage:true});
     await page.reload();
     await start(page,'weekday','0');
     const fails=await weekday(page,false);
@@ -117,11 +157,35 @@ try {
     assert.equal(new Set([...fails,...passes]).size,10,'Previous dates reappeared');
     await expectOutcome(page,'合格');await report(page);await expectOutcome(page,'合格');await bounds(page);
     assert.equal(await page.getByRole('button',{name:'次のステージへ',exact:true}).count(),1);
+    await page.getByRole('button',{name:'難易度選択へ'}).click();
+    assert.match(await page.locator('main [data-stage="0"]').innerText(),/合格/);
+    assert.equal(await page.locator('main [data-stage="1"]').isEnabled(),true);
+    assert.equal(await page.locator('main [data-stage="2"]').isDisabled(),true);
     await page.reload();await start(page,'weekday','0');
     const reloaded=await weekday(page,false);
     assert.equal(new Set([...fails,...passes,...reloaded]).size,15,'Weekday dates repeated across reload');
+    await page.reload();
+    await start(page,'iq','0');
+    const iq1=await runIQ(page,false,0);
+    assert.equal(await page.getByRole('button',{name:'次のステージへ',exact:true}).count(),0);
+    await page.getByRole('button',{name:'再挑戦（新しい問題）'}).click();
+    const iq2=await runIQ(page,true,0);
+    assert.equal(new Set([...iq1,...iq2]).size,10);
+    await page.getByRole('button',{name:'難易度選択へ'}).click();
+    assert.match(await page.locator('main [data-stage="0"]').innerText(),/合格/);
+    assert.equal(await page.locator('main [data-stage="1"]').isEnabled(),true);
+    assert.equal(await page.locator('main [data-stage="2"]').isDisabled(),true);
+    await page.reload();
+    await start(page,'iq','0');
+    const iq3=await runIQ(page,true,0);
+    assert.equal(new Set([...iq1,...iq2,...iq3]).size,15);
+    await page.getByRole('button',{name:'次のステージへ',exact:true}).click();
+    await runIQ(page,true,1);
+    await page.getByRole('button',{name:'次のステージへ',exact:true}).click();
+    await runIQ(page,true,2);
+    assert.equal(await page.getByRole('button',{name:'次のステージへ',exact:true}).count(),0);
     assert.deepEqual(errors,[]);
-    console.log(width+': pass/fail, memory fresh retry and interruption/reload, weekday fresh dates, layout and JS');
+    console.log(width+': mission cards and images, genres, progression, pass/fail and retry after reload (all three missions), layout and JS');
     await page.close();
   }
 } finally {await browser?.close();server.close();}
