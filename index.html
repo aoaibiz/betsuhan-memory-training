@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3eee1"><meta name="robots" content="noindex,nofollow,noarchive"><title>別班配属テスト｜司令室</title><meta name="app-revision" content="redesign-v3-20261212"><style>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3eee1"><meta name="robots" content="noindex,nofollow,noarchive"><title>別班配属テスト｜司令室</title><meta name="app-revision" content="redesign-v3-bgm-20261212"><style>
 :root{
   --washi:#f3eee1; --washi-card:#faf7ec; --sand:#e7ddc6; --sand-dk:#d8ccab;
   --sumi:#201a13; --sumi-2:#4a4234;
@@ -338,7 +338,14 @@ const MODULES={
 const DURATIONS=[20,10,5,3,2], LEVELS={20:'入門',10:'初級',5:'基礎',3:'標準',2:'上級'};
 const KEYS=Object.keys(MODULES), STORE='betsuhan-v1-scores', PREF='betsuhan-v1-prefs';
 let storageOK=true;function read(k,f){try{const v=localStorage.getItem(k);return v?JSON.parse(v):f}catch(e){storageOK=false;return f}}function write(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){storageOK=false;return false}}
-let store=read(STORE,{records:[],exams:[]});if(!store||!Array.isArray(store.records)||!Array.isArray(store.exams))store={records:[],exams:[]};if(!store.stats){store.stats={};for(const r of store.records)updateStats(r)}if(!store.examStats){store.examStats={};for(const r of store.exams)updateExamStats(r)}let prefs=read(PREF,{duration:3,vibrate:false});if(!DURATIONS.includes(prefs.duration))prefs.duration=3;
+let store=read(STORE,{records:[],exams:[]});if(!store||!Array.isArray(store.records)||!Array.isArray(store.exams))store={records:[],exams:[]};if(!store.stats){store.stats={};for(const r of store.records)updateStats(r)}if(!store.examStats){store.examStats={};for(const r of store.exams)updateExamStats(r)}let prefs=read(PREF,{duration:3,bgmVolume:0.6});if(!DURATIONS.includes(prefs.duration))prefs.duration=3;if(![1,0.6,0.3].includes(prefs.bgmVolume))prefs.bgmVolume=0.6;
+/* Mission-start BGM. One fixed, pre-generated audio asset; the app never generates music.
+   The element is created lazily inside bgmPlay(), so logic-only environments never touch Audio. */
+const BGM_SRC='assets/bgm-mission-start.mp3',BGM_VOLUMES=[1,0.6,0.3];
+let bgmAudio=null,bgmPlaying=false;
+function bgmSync(){const t=document.querySelector('[data-action=bgm-toggle]');if(t)t.textContent=bgmPlaying?'BGMを止める':'BGMを再生する'}
+function bgmPlay(){try{if(!bgmAudio){bgmAudio=new Audio(BGM_SRC);bgmAudio.preload='auto';bgmAudio.addEventListener('ended',()=>{bgmPlaying=false;if(state.page==='brief')render()})}bgmAudio.volume=prefs.bgmVolume;bgmAudio.currentTime=0;bgmPlaying=true;bgmSync();const p=bgmAudio.play();if(p&&typeof p.catch==='function')p.catch(()=>{bgmPlaying=false;bgmSync()})}catch(e){bgmPlaying=false}}
+function bgmStop(){bgmPlaying=false;bgmSync();if(!bgmAudio)return;try{bgmAudio.pause();bgmAudio.currentTime=0}catch(e){}}
 
 const MISSIONS=[{id:'memory',name:'視覚記憶任務',en:'OPERATION / VISUAL INTELLIGENCE',description:'証拠を観察し、消えた情報を正確に報告せよ。',stages:DURATIONS.flatMap(d=>KEYS.map(k=>({id:'memory-'+k+'-'+d,kind:k,duration:d,title:MODULES[k].name}))) }];
 const STAGES=MISSIONS.flatMap(m=>m.stages), STAGE_KEY='betsuhan-v2-stage-progress';
@@ -421,7 +428,7 @@ function wdGo(i,retry=false){
   let dates;try{dates=retry?wd.dates:wdSet(i,(Array.isArray(recent)?recent:[]).concat(wd?.dates??[]));}catch{if(!document.getElementById('novelty-alert'))document.querySelector('main')?.insertAdjacentHTML('afterbegin','<p class="notice" id="novelty-alert" role="alert">未見の問題を作れませんでした。既出問題では採点しません。</p>');return}
   if(!retry)write('betsuhan-weekday-recent-v1',[...dates,...(Array.isArray(recent)?recent:[])].slice(0,60));
   wd={level:i,dates,retry,answers:[],saved:true};
-  setPage('weekday-play');wdFocus();
+  setPage('weekday-play');bgmPlay();wdFocus();
 }
 function wdFocus(){document.querySelector('[data-wd-focus]')?.focus({preventScroll:true})}
 function wdAnswer(value){
@@ -441,9 +448,8 @@ function wdReference(){
 /* ===== 画面の層: 表(司令室・任務・記録・設定)と裏(任務遂行中)。判定・記録・出題は上の関数をそのまま呼ぶ ===== */
 const REDUCE=()=>typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mt=name=>{try{const v=getComputedStyle(document.documentElement).getPropertyValue(name).trim(),x=parseFloat(v);return isNaN(x)?0:/ms$/.test(v)?x:x*1000}catch(e){return 0}};
-/* 音の置き場: 効果音の呼び出し口と BGM の状態だけ。音源と再生はこの版に入れない */
+/* 音の置き場: 効果音の呼び出し口(空のまま)。BGM は bgmPlay・bgmStop(上の設定の直後) */
 function playOpen(){}function playSeal(){}function playStamp(){}
-const bgm={on:false};function bgmApply(){}
 let toastT=0;function toast(msg){const t=document.getElementById('toast');if(!t)return;t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2400)}
 const nb=s=>'<span class="nb">'+s+'</span>';
 const nbParts=s=>String(s).split('・').map((p,i)=>nb((i?'・':'')+esc(p))).join('');
@@ -584,8 +590,8 @@ let state={stageId:null,missionId:'memory',stageNewlyCleared:false,page:'home',d
 let timers=new Set(),raf=0,token=0,deadline=0,lastFinger={};
 function clearTimers(){token++;timers.forEach(clearTimeout);timers.clear();cancelAnimationFrame(raf);raf=0;deadline=0}
 function schedule(fn,ms,t=token){const id=setTimeout(()=>{timers.delete(id);if(t===token)fn()},ms);timers.add(id)}
-function buzz(){if(prefs.vibrate&&navigator.vibrate)navigator.vibrate(40)}
-function setPage(page){clearTimers();state.page=page;state.phase=null;render();window.scrollTo(0,0)}
+function buzz(){if(navigator.vibrate)navigator.vibrate(40)}
+function setPage(page){bgmStop();clearTimers();state.page=page;state.phase=null;render();window.scrollTo(0,0)}
 const btn=(text,action,primary=false,extra='',cls='')=>`<button class="btn ${primary?'btn-pri':cls==='btn-quiet'?'':'btn-ghost'}${cls?' '+cls:''}" data-action="${action}" ${extra}>${text}</button>`;
 const iconImg=(id,cls='')=>`<img class="${cls}" src="${ASSETS[id]}" alt="" draggable="false">`;
 function menu(exam){
@@ -595,13 +601,13 @@ function menu(exam){
      :'<div class="grid modlist">'+KEYS.map(k=>'<button class="rowbtn" data-action="train" data-kind="'+k+'">'+IC.mission+'<span><b>'+MODULES[k].name+'</b></span><span class="arr" aria-hidden="true">→</span></button>').join('')+'</div>')+'</div></section>';
 }
 function newRound(kind){let data,f;for(let i=0;i<12;i++){data=MODULES[kind].create();f=JSON.stringify(data.boards);if(f!==lastFinger[kind])break}lastFinger[kind]=f;return{id:uid(),kind,...data}}
-function launch(kind,retry=false,prepared=null){state.kind=kind;state.retry=retry;state.review=false;state.answers=[];state.draft=null;state.index=0;state.interrupt=false;state.result=null;if(prepared)state.round=prepared;else if(!retry)state.round=newRound(kind);setPage('brief')}
+function launch(kind,retry=false,prepared=null){state.kind=kind;state.retry=retry;state.review=false;state.answers=[];state.draft=null;state.index=0;state.interrupt=false;state.result=null;if(prepared)state.round=prepared;else if(!retry)state.round=newRound(kind);setPage('brief');bgmPlay()}
 const modeLabel=()=>(state.stageId?'任務遂行中':state.exam?'配属審査 '+(state.exam.step+1)+' / '+KEYS.length:'自由訓練')+(state.retry?'・復習':'');
 const memTitle=()=>nb(MODULES[state.kind].name)+nb('・'+LEVELS[state.duration]);
 const emptyBoard=()=>'<div class="board" aria-hidden="true">'+POS.map(()=>'<div class="cell emptycell"></div>').join('')+'</div>';
 function brief(){
   const d=state.duration;
-  const body=(state.interrupt?'<div class="notice" role="alert">画面が切り替わったため、提示を中止しました。再開は同じ問題の復習として扱われ、ベスト・クリアには反映されません。</div>':'')+'<div class="filebox"><div class="doc" id="fileDoc">機密</div><h2>ファイルが届いています</h2><p class="sub">'+nb('開くと観察開始。')+nb(d+'秒で盤面は消えます。')+'</p>'+btn('ファイルを開く','observe',true,'id="phOpen"')+(state.interrupt?'<div class="btnrow center">'+btn('新しい問題で最初から','restart-new')+'</div>':'')+'</div>';
+  const body=(state.interrupt?'<div class="notice" role="alert">画面が切り替わったため、提示を中止しました。再開は同じ問題の復習として扱われ、ベスト・クリアには反映されません。</div>':'')+'<div class="filebox"><div class="doc" id="fileDoc">機密</div><h2>ファイルが届いています</h2><p class="sub">'+nb('開くと観察開始。')+nb(d+'秒で盤面は消えます。')+'</p>'+btn('ファイルを開く','observe',true,'id="phOpen"')+'<div class="btnrow center">'+(state.interrupt?btn('新しい問題で最初から','restart-new'):'')+btn(bgmPlaying?'BGMを止める':'BGMを再生する','bgm-toggle')+'</div></div>';
   return playScreen({back:'leave',eyebrow:modeLabel(),title:memTitle(),flow:FLOW_OBSERVE,step:0,desk:'<figure class="deskfig"><img src="assets/desk-files.jpg" alt="夜の机に置かれた、封蝋で閉じられたファイルと封筒" width="1400" height="933" decoding="async"><figcaption>FILE 01 — 取扱注意</figcaption></figure>',body});
 }
 function prop(o){let k=o.id, a=iconImg(k);if(k==='key'&&o.color)a+=iconImg(o.color);const val=o.digits?`<span class="digits">${esc(o.digits)}</span>`:'';return `<div class="prop ${k==='key'&&o.color?'keytag':''} ${k==='watch'?'watch':''} ${COLORS.includes(k)?'tag':''}" role="img" aria-label="${esc(N[k]+(o.color?' '+N[o.color]:'')+(o.digits?' '+o.digits:''))}">${a}${val}</div>`}
@@ -682,8 +688,7 @@ function records(){
 function settings(){
   return '<section class="screen" aria-labelledby="h-set"><p class="eyebrow top">設定</p><h1 id="h-set" class="mincho h1">設定</h1><p class="lead">変更はこの端末内に保存されます。</p><div class="card">'
    +'<div class="setrow"><div><b>観察秒数の既定</b></div><div class="ctl"><select id="defSec" aria-label="観察秒数の既定">'+DURATIONS.map(d=>'<option value="'+d+'"'+(prefs.duration===d?' selected':'')+'>'+LEVELS[d]+'・'+d+'秒</option>').join('')+'</select></div></div>'
-   +'<div class="setrow"><div><b>バイブレーション</b><small>封印と審査印で振動</small></div><div class="ctl"><button class="switch" id="swVib" role="switch" data-action="set-vibrate" aria-checked="'+!!prefs.vibrate+'" aria-label="バイブレーション"></button></div></div>'
-   +'<div class="setrow"><div><b>BGM</b><small>任務開始で再生</small></div><div class="ctl"><button class="switch" id="swBgm" role="switch" data-action="set-bgm" aria-checked="'+bgm.on+'" aria-label="BGM"></button></div></div></div>'
+   +'<div class="setrow"><div><b>BGMの音量</b></div><div class="ctl"><select id="bgm-volume" aria-label="BGMの音量">'+[[1,'大'],[0.6,'中'],[0.3,'小']].map(([v,n])=>'<option value="'+v+'"'+(prefs.bgmVolume===v?' selected':'')+'>'+n+'</option>').join('')+'</select></div></div></div>'
    +(!storageOK?'<div class="notice">端末への成績保存が利用できません。このセッション中のみ保持します。</div>':'')+'</section>';
 }
 function rank(p){return p>=85?'配属認定':p>=70?'配属候補':'再訓練'}
@@ -756,12 +761,11 @@ app.addEventListener('click',e=>{const b=e.target.closest('button[data-action]')
  case 'brief-close':closeBrief(b);break;
  case 'dossier':if(state.page==='result'&&state.result)dossierFor=state.result;else if(state.page==='weekday-result'&&wd)dossierFor=wd;else break;render();window.scrollTo(0,0);break;
  case 'unseal':if(sealPending()&&sealUI&&sealUI.face){state.sealed=true;render();window.scrollTo(0,0)}break;
- case 'set-vibrate':prefs.vibrate=!prefs.vibrate;write(PREF,prefs);b.setAttribute('aria-checked',String(prefs.vibrate));toast('バイブレーション'+(prefs.vibrate?'：オン':'：オフ'));break;
- case 'set-bgm':bgm.on=!bgm.on;bgmApply();b.setAttribute('aria-checked',String(bgm.on));toast('BGM'+(bgm.on?'：オン':'：オフ'));break;
+ case 'bgm-toggle':if(bgmPlaying)bgmStop();else bgmPlay();render();break;
 }});
 app.addEventListener('input',e=>{if(e.target.id==='answer'&&state.page==='question'){state.draft=e.target.value;$('#answer-btn').disabled=!valid(state.round.questions[state.index],state.draft)}});
-app.addEventListener('change',e=>{if(e.target.id==='defSec'){const v=+e.target.value;if(!DURATIONS.includes(v))return;prefs.duration=v;state.duration=v;write(PREF,prefs);toast('観察秒数の既定を保存しました')}});
+app.addEventListener('change',e=>{if(e.target.id==='bgm-volume'){const v=+e.target.value;if(BGM_VOLUMES.includes(v)){prefs.bgmVolume=v;write(PREF,prefs);if(bgmAudio)bgmAudio.volume=v}}if(e.target.id==='defSec'){const v=+e.target.value;if(!DURATIONS.includes(v))return;prefs.duration=v;state.duration=v;write(PREF,prefs);toast('観察秒数の既定を保存しました')}});
 app.addEventListener('keydown',e=>{if(e.target.id==='answer'&&e.key==='Enter'){e.preventDefault();answer()}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt()});window.addEventListener('pagehide',interrupt);window.addEventListener('blur',()=>{if(isVisibleStage())interrupt()});window.addEventListener('pageshow',e=>{if(e.persisted&&isVisibleStage())interrupt()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){bgmStop();interrupt()}});window.addEventListener('pagehide',()=>{bgmStop();interrupt()});window.addEventListener('blur',()=>{if(isVisibleStage())interrupt()});window.addEventListener('pageshow',e=>{if(e.persisted&&isVisibleStage())interrupt()});
 render();
 </script></body></html>
