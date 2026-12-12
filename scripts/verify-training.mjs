@@ -1,3 +1,4 @@
+// 回帰テスト。作業枝でも同じ期待値(days 73049・rounds 500)を保つこと。変える時は理由を PR に書く。
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
