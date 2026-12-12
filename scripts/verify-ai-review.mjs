@@ -73,6 +73,21 @@ try{
       const box=await d.boundingBox();
       assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=width&&box.y+box.height<=844);
       await d.getByRole('button',{name:'閉じる'}).click();
+      // Open again from the very bottom of a scrolled result page: the dialog must stay in view, centred, without jumping the page.
+      await page.evaluate(()=>{document.querySelector('[data-ai-review]').closest('.iq-explain,.kv,div')?.insertAdjacentHTML('beforebegin','<div style="height:3000px" data-test-spacer></div>');window.scrollTo(0,document.documentElement.scrollHeight)});
+      await action.scrollIntoViewIfNeeded();
+      const before=await page.evaluate(()=>scrollY);
+      assert.ok(before>500,'the result page is scrolled down before opening');
+      await action.click();
+      await d.waitFor();
+      const after=await page.evaluate(()=>scrollY);
+      assert.equal(after,before,'opening the dialog must not move the page');
+      const r=await d.evaluate(e=>{const b=e.getBoundingClientRect();return {top:b.top,bottom:b.bottom,left:b.left,right:b.right,vw:innerWidth,vh:innerHeight}});
+      assert.ok(r.top>=0&&r.bottom<=r.vh&&r.left>=0&&r.right<=r.vw,'dialog inside the visible area after scrolling: '+JSON.stringify(r));
+      assert.ok(Math.abs((r.left+r.right)/2-r.vw/2)<=2,'dialog is horizontally centred: '+JSON.stringify(r));
+      assert.ok(Math.abs((r.top+r.bottom)/2-r.vh/2)<=2,'dialog is vertically centred: '+JSON.stringify(r));
+      await page.evaluate(()=>document.querySelector('[data-test-spacer]')?.remove());
+      await d.getByRole('button',{name:'閉じる'}).click();
       assert.equal(await d.count(),0);
       assert.equal(await action.evaluate(n=>n===document.activeElement),true);
     }
