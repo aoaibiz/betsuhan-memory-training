@@ -514,7 +514,8 @@ let iq=null,iqSessionSeen=new Set();
 const iqUnlocked=i=>!!IQ_LEVELS[i]&&(i===0||iqStats[i]?.cleared===true||iqStats[i-1]?.cleared===true);
 const iqInt=(min,max)=>min+rng(max-min+1);
 function iqNumeric(prompt,answer,why){
-  return {prompt,answer:String(answer),options:shuffle([answer,answer-2,answer+1,answer+3].map(String)),why};
+  const offsets=shuffle([-9,-7,-5,-4,-3,-2,-1,1,2,3,4,5,7,9].filter(d=>answer+d>0)).slice(0,3);
+  return {prompt,answer:String(answer),options:shuffle([answer,...offsets.map(d=>answer+d)].map(String)),why};
 }
 function iqText(prompt,answer,options,why){return {prompt,answer,options:shuffle(options.slice()),why}}
 function iqNames(){
@@ -543,7 +544,7 @@ const IQ_MAKERS=[
  [
   ()=>{const a=iqInt(4,70),b=iqInt(2,9),c=iqInt(10,20);return iqNumeric('「一定の数を足す」と「一定の数を掛ける」を交互に適用します。次は？ '+iqSequence([a,a+c,(a+c)*b,(a+c)*b+c]),((a+c)*b+c)*b,'順に +'+c+'、×'+b+'、+'+c+'、×'+b+' です。')},
   ()=>{const a=iqInt(5,250),b=iqInt(2,16),d=iqInt(3,11),e=iqInt(1,13);return iqNumeric('表の各行は「左から中央」「中央から右」に、毎回同じ2つの操作をします。各操作は一定の数を足すだけ。右下は？ '+[a,a+d,a+d+e].join(' → ')+' ／ '+[a+b,a+b+d,a+b+d+e].join(' → ')+' ／ '+[a+2*b,a+2*b+d,'？'].join(' → '),a+2*b+d+e,'左から中央は +'+d+'、中央から右は +'+e+' です。')},
-  ()=>{const a=iqInt(6,180),b=iqInt(3,8),c=iqInt(11,20);return iqNumeric('差を見ると「＋」「−」が交互で、＋だけが一定幅で増えます。次は？ '+iqSequence([a,a+c,a+c-b,a+2*c+2-b,a+2*c+2-2*b,a+3*c+6-2*b]),a+3*c+6-3*b,'差は +'+c+'、−'+b+'、+'+(c+2)+'、−'+b+'、+'+(c+4)+'、−'+b+'。')},
+  ()=>{const a=iqInt(6,180),b=iqInt(3,8),c=iqInt(11,20);return iqNumeric('差は「＋」「−」が交互。足す数は一定幅で増え、引く数は毎回同じです。次は？ '+iqSequence([a,a+c,a+c-b,a+2*c+2-b,a+2*c+2-2*b,a+3*c+6-2*b]),a+3*c+6-3*b,'差は +'+c+'、−'+b+'、+'+(c+2)+'、−'+b+'、+'+(c+4)+'、−'+b+'。')},
   ()=>{const [a,b,c,d]=iqNames();return iqText('4人でリレーをします。'+a+'と'+b+'は隣り合わない。'+c+'は'+a+'のすぐ後、'+d+'は'+b+'と'+c+'のどちらよりも先。3番手は？',c,[a,b,c,d],'「'+a+' → '+c+'」を続け、'+d+'を'+b+'と'+c+'より先に置き、'+a+'と'+b+'を離すと '+[d,a,c,b].join(' → ')+' だけです。')},
   ()=>{const a=iqInt(4,19),b=iqInt(2,16),n=iqInt(10,140);return iqNumeric('3袋に札が合計 '+(3*n+a+b)+' 枚。AはBより '+a+' 枚多く、CはBより '+b+' 枚多い。Aは何枚？',n+a,'Bを基準にすると合計から差 '+a+' と '+b+' を引いて3等分。Aは '+n+'＋'+a+'。')},
   ()=>{const [a,b,c,d]=iqNames();return iqText(a+'が入室するなら'+b+'も入室。'+b+'が入室するなら'+c+'も入室します。'+c+'は入室せず、'+d+'は入室しました。入室したのが確実なのは誰？',d,[a,b,c,d],c+' が入室しないので '+b+' は入室せず、従って '+a+' も入室しません。')},
@@ -551,18 +552,25 @@ const IQ_MAKERS=[
  ]
 ];
 function iqMake(level,seen){
-  const items=[];
-  const all=IQ_MAKERS[level],logic=all[[3,5][rng(2)]];
-  for(const make of [logic,...shuffle(all.filter(x=>x!==logic)).slice(0,IQ_N-1)]){
-    let q=null;
+  const items=[],all=IQ_MAKERS[level];
+  if(!all)return null;
+  const logic=shuffle([all[3],all[5]]);
+  const draw=make=>{
     for(let attempts=0;attempts<160;attempts++){
       const candidate=make();
-      if(!seen.has(candidate.prompt)&&!items.some(x=>x.prompt===candidate.prompt)){q=candidate;break}
+      if(!seen.has(candidate.prompt)&&!items.some(x=>x.prompt===candidate.prompt))return candidate;
     }
-    if(!q)return null;
-    items.push(q);
+    return null;
+  };
+  let first=null,used=null;
+  for(const make of logic)if((first=draw(make))){used=make;break}
+  if(!first)return null;
+  items.push(first);
+  for(const make of shuffle(all.filter(x=>x!==used))){
+    const q=draw(make);if(q)items.push(q);
+    if(items.length===IQ_N)return shuffle(items);
   }
-  return shuffle(items);
+  return null;
 }
 function iqGo(level){
   if(!iqUnlocked(level))return false;
