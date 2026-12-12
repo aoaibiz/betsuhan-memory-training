@@ -371,6 +371,16 @@ dialog.ai-review-dialog{position:fixed;inset:0;margin:auto;height:fit-content}
 button.ai-review-target{background:#f7ecd6;color:#58401f;border-color:#ad9366;}
 .ai-review-close{display:block;min-height:44px;margin-left:auto;padding:4px 10px;border:0;background:none;color:#62543e;text-decoration:underline;cursor:pointer;}
 .ai-review-dialog :focus-visible,.ai-review-trigger:focus-visible{outline:3px solid #765324;outline-offset:2px;}
+/* Generated mission details */
+.field-face{width: min(42vw, 160px);height:auto;display:block;margin:0 auto 12px;border-radius:16px}
+.field-person{text-align:center;min-height:230px;padding:12px 0}
+.field-person p,.field-tape p{line-height:1.7;overflow-wrap:anywhere}
+.field-person .qtext{margin:.35em 0}
+.field-number{display:grid;gap:.6rem;max-width:320px}
+.field-number input{font:inherit;font-size:1.125rem;min-height:46px;background:#fffaf0;color:#252018;border:1px solid #867354;border-radius:8px;padding:8px 12px}
+.field-input-error{margin:0;color:#8b3028}
+.field-tape{margin:1em 0 0}
+.field-tape summary{cursor:pointer;padding:10px 0}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
@@ -709,6 +719,158 @@ function iqResult(){
     buttons:btn('難易度選択へ','mission',false,'data-event="iq"','btn-quiet')});
 }
 
+
+/* Shared flow for generated drills: presentations are different, persistence and scoring are not. */
+const FIELD_CONFIGS=[
+ {id:'reception',file:'04',name:'潜入レセプション',en:'FACE & NAME',lead:'招待客の顔と名前、会話の手がかりを覚える。',summary:'一度だけ会った5人の顔と名前を覚える',topics:['顔と名前','顔と会話','名前と会話を照合'],generator:'generateReception'},
+ {id:'radio',file:'05',name:'無線傍受',en:'SIGNAL DESK',lead:'一度だけ音声を聞き、最後に有効な指示を報告する。',summary:'耳だけで記憶し、途中の変更も聞き逃さない',topics:['基本連絡','変更連絡','複数人の最終指示'],generator:'generateRadio'},
+ {id:'mental',file:'06',name:'暗算決裁',en:'MENTAL ESTIMATES',lead:'割引・年額・予算差を、計算機を使わずに見積もる。',summary:'金額や予算を、その場で暗算する',topics:['単価・合計','割引・比較','予算差を数字で回答'],generator:'generateMental'}
+];
+const FIELD_LEVELS=['初級','中級','上級'];
+const FIELD_FLOW=['ファイル','受信・観察','報告','審査印'];
+let fieldRound=null, fieldSpeech=null;
+const fieldKey=(id,part)=>'betsuhan-field-v1-'+id+'-'+part;
+const fieldStats=id=>{const data=read(fieldKey(id,'records'),{});return data&&typeof data==='object'&&!Array.isArray(data)?data:{}};
+const fieldUnlocked=(records,i)=>i===0||records[i]?.cleared===true||records[i-1]?.cleared===true;
+function fieldEvent(cfg){
+ const {id,file,name,en,lead,summary,topics}=cfg;
+ const detail=(i)=>({id:String(i),title:FIELD_LEVELS[i],detail:topics[i]+'・5問'});
+ return {id,file,name,en,lead,flow:id==='mental'?FLOW_PLAIN:FIELD_FLOW,card:{image:'assets/mission-'+id+'.svg',summary,meta:'全3ステージ'},
+  progress(){const data=fieldStats(id);return {done:FIELD_LEVELS.filter((_,i)=>data[i]?.cleared===true).length,total:3}},
+  next(){const data=fieldStats(id);const i=FIELD_LEVELS.findIndex((_,j)=>!data[j]?.cleared&&fieldUnlocked(data,j));return i<0?null:{...detail(i),seen:!!data[i]}},
+  after(stage){return FIELD_LEVELS[+stage+1]?name+'・'+FIELD_LEVELS[+stage+1]:null},
+  stages(){const data=fieldStats(id);return FIELD_LEVELS.map((title,i)=>({id:String(i),title,sub:topics[i],status:data[i]?.cleared?'cleared':!fieldUnlocked(data,i)?'locked':data[i]?'attempted':'ready',
+   brief:{name,rows:[['内容',esc(lead)],['問題','初見の5問。全問正解で次の難易度を解放。'],...(id==='radio'?[['音声','端末の日本語読み上げを使用します。消音を解除してください。']]:[])]}}))},
+  start(stage){return /^[0-2]$/.test(stage)&&fieldStart(cfg,Number(stage))},
+  recent(){return Object.values(fieldStats(id)).filter(x=>Number.isFinite(x?.at)).sort((a,b)=>b.at-a.at).slice(0,1).map(x=>({at:x.at,text:name+'　'+x.last+' / 5'}))[0]??null},
+  panel(){const data=fieldStats(id);const rows=FIELD_LEVELS.map((title,i)=>data[i]?kv(title,(data[i].best??0)+' / 5'+(data[i].cleared?'・合格':'')):'').join('');return rows?'<div class="card paper">'+rows+'</div>':''}
+ };
+}
+function fieldKeys(cfg,pack){
+ // Other drills remember whole source evidence; mental must not reuse any question.
+ if(cfg.id==='mental')return pack.questions.map(q=>'question:'+q.prompt);
+ return ['evidence:'+pack.signature];
+}
+function fieldStart(cfg,level){
+ if(!fieldUnlocked(fieldStats(cfg.id),level))return false;
+ const make=window.BetsuhanMissionContent?.[cfg.generator];
+ if(typeof make!=='function'){toast('任務データを読み込めません。画面を更新してもう一度お試しください。');return false}
+ const key=fieldKey(cfg.id,'history'),history=read(key,[]);
+ if(!storageOK||!Array.isArray(history)||!history.every(x=>typeof x==='string')){noveltyAlert();return false}
+ const seen=new Set(history);
+ let pack, keys;
+ for(let i=0;i<120;i++){
+  const candidate=make(level+1);
+  if(!candidate||typeof candidate.signature!=='string'||!candidate.signature||candidate.questions?.length!==5)continue;
+  const fingerprints=fieldKeys(cfg,candidate);
+  if(fingerprints.length!==new Set(fingerprints).size||fingerprints.some(k=>seen.has(k)))continue;
+  pack=candidate;keys=fingerprints;break;
+ }
+ if(!pack||!write(key,[...seen,...keys])){noveltyAlert();return false}
+ fieldCancelAudio();
+ fieldRound={cfg,level,pack,answers:[],score:0,saved:true,phase:cfg.id==='mental'?'report':'ready',card:0,error:false};
+ beginMission('field-play');fieldFocus();return true;
+}
+function fieldCancelAudio(){
+ if(!fieldSpeech)return;
+ fieldSpeech=null;
+ window.speechSynthesis?.cancel();
+}
+function fieldFocus(){document.querySelector('[data-field-focus]')?.focus({preventScroll:true})}
+function fieldRefresh(){render();fieldFocus()}
+function fieldReport(){clearTimers();fieldRound.phase='report';fieldRefresh()}
+function fieldFaces(){
+ const r=fieldRound;
+ r.phase='observe';r.card=0;fieldRefresh();
+ function advance(){
+  if(fieldRound!==r||state.page!=='field-play'||r.phase!=='observe')return;
+  if(++r.card>=r.pack.cards.length){r.phase='distractor';fieldRefresh();return}
+  fieldRefresh();schedule(advance,[4500,3300,2500][r.level]);
+ }
+ schedule(advance,[4500,3300,2500][r.level]);
+}
+function fieldHear(){
+ const r=fieldRound,synth=window.speechSynthesis;
+ if(!synth||typeof window.SpeechSynthesisUtterance!=='function'){r.phase='audio-error';fieldRefresh();return}
+ const voices=synth.getVoices(),voice=voices.find(v=>v.localService&&/^ja(?:-|_|$)/i.test(v.lang));
+ if(voices.length&&!voice){r.phase='audio-error';fieldRefresh();return}
+ const msg=new window.SpeechSynthesisUtterance(r.pack.transcript);
+ msg.lang='ja-JP';if(voice)msg.voice=voice;msg.rate=[0.91,0.97,1][r.level];
+ const current=()=>fieldRound===r&&state.page==='field-play'&&fieldSpeech===msg;
+ const fail=()=>{if(!current())return;fieldCancelAudio();clearTimers();r.phase='audio-error';fieldRefresh()};
+ msg.onend=()=>{if(!current())return;fieldSpeech=null;fieldReport()};
+ msg.onerror=fail;
+ bgmStop();r.phase='listen';fieldSpeech=msg;fieldRefresh();
+ schedule(fail,Math.max(20000,r.pack.transcript.length*300+15000));
+ try{synth.speak(msg)}catch(e){fail()}
+}
+function fieldShow(){
+ if(state.page!=='field-play'||fieldRound?.phase!=='ready')return;
+ if(fieldRound.cfg.id==='radio')fieldHear();else fieldFaces();
+}
+function fieldFace(svg){
+ // The SVG comes only from bundled artwork. img data URLs don't interpret script.
+ return '<img class="field-face" alt="招待客の顔のイラスト" src="data:image/svg+xml,'+esc(encodeURIComponent(svg))+'">';
+}
+function fieldPlay(){
+ const r=fieldRound,{cfg,pack,phase}=r;let body;
+ if(phase==='ready'){
+  body='<h2 class="qtext" tabindex="-1" data-field-focus>'+esc(cfg.id==='radio'?'音声は一度だけ':'5人の顔を一人ずつ覚える')+'</h2><p>'+esc(pack.briefing||cfg.lead)+'</p>'+btn(cfg.id==='radio'?'音声を聞く':'招待客を見る','field-show',true);
+ }else if(phase==='observe'){
+  const c=pack.cards[r.card];
+  body='<p class="qcount">招待客 '+(r.card+1)+' / '+pack.cards.length+'</p><div class="field-person">'+fieldFace(c.face)+'<h2 class="qtext" tabindex="-1" data-field-focus>'+esc(c.name)+'</h2>'+(r.level>0?'<p>'+esc(c.fact)+'</p>':'')+'</div>';
+ }else if(phase==='distractor'){
+  const q=pack.interlude;
+  body='<h2 class="qtext" tabindex="-1" data-field-focus>'+esc(q.prompt)+'</h2><p>この確認は採点されません。</p><div class="wd-answers">'+q.options.map(n=>btn(esc(n),'field-distractor')).join('')+'</div>';
+ }else if(phase==='listen'){
+  body='<h2 class="qtext" tabindex="-1" data-field-focus>音声を受信中</h2><p class="field-audio-status" role="status">再生が終わると問題が表示されます。</p>';
+ }else if(phase==='audio-error'){
+  body='<h2 class="qtext" tabindex="-1" data-field-focus>日本語の音声を再生できませんでした</h2><p>端末の日本語読み上げを確認してください。この回は採点しません。</p>'+btn('新しい音声で再挑戦','event-start',true,'data-event="radio" data-stage="'+r.level+'"');
+ }else if(phase==='interrupted'){
+  body='<h2 class="qtext" tabindex="-1" data-field-focus>任務が中断されました</h2><p>見聞きした問題は採点しません。</p>'+btn('新しい問題で再挑戦','event-start',true,'data-event="'+cfg.id+'" data-stage="'+r.level+'"');
+ }else{
+  const q=pack.questions[r.answers.length];
+  body='<p class="qcount">問 '+(r.answers.length+1)+' / 5</p>'+(q.face?fieldFace(q.face):'')+'<h2 class="qtext iq-prompt" data-field-focus tabindex="-1">'+esc(q.prompt)+'</h2>'+
+   (q.numberInput?'<form data-field-number class="field-number"><label for="field-amount">答え（数字のみ）</label><input id="field-amount" type="text" inputmode="numeric" autocomplete="off" required maxlength="24">'+
+    '<button class="btn primary" type="submit">回答する</button><p class="field-input-error" role="status"></p></form>':'<div class="wd-answers iq-answers" role="group" aria-label="選択肢">'+q.options.map(v=>btn(esc(v),'field-answer',false,'data-value="'+esc(v)+'"')).join('')+'</div>');
+ }
+ return playScreen({back:'field-leave',eyebrow:esc(cfg.en),title:esc(cfg.name+'・'+FIELD_LEVELS[r.level]),flow:cfg.id==='mental'?FLOW_PLAIN:FIELD_FLOW,step:phase==='report'?(cfg.id==='mental'?1:2):1,body});
+}
+function fieldAnswer(value){
+ const r=fieldRound;if(state.page!=='field-play'||r?.phase!=='report')return;
+ const q=r.pack.questions[r.answers.length];if(!q)return;
+ if(q.numberInput){
+  value=String(value).normalize('NFKC').trim().replace(/[,、]/g,'');
+  if(!/^\d{1,15}$/.test(value)){const status=document.querySelector('.field-input-error');if(status)status.textContent='金額を数字で入力してください。';return}
+  value=String(Number(value));
+ }else if(!q.options.includes(value))return;
+ r.answers.push(value);
+ if(r.answers.length<r.pack.questions.length){fieldRefresh();window.scrollTo(0,0);return}
+ r.score=r.pack.questions.filter((q,i)=>String(q.answer)===r.answers[i]).length;
+ const data=fieldStats(r.cfg.id),old=data[r.level]||{};
+ data[r.level]={best:Math.max(old.best??0,r.score),last:r.score,cleared:old.cleared===true||r.score===5,at:Date.now()};
+ r.saved=write(fieldKey(r.cfg.id,'records'),data);
+ setPage('field-result');
+}
+function fieldResult(){
+ const r=fieldRound,{cfg,pack,level}=r;
+ const title=cfg.name+'・'+FIELD_LEVELS[level],next=r.saved&&r.score===5&&level<2;
+ const answers=pack.questions.map((q,i)=>{
+  const ok=String(q.answer)===r.answers[i];
+  return '<div class="iq-explain">'+kv('問 '+(i+1),ok?'正解':'不正解')+'<p class="wd-math">'+esc(q.prompt)+'<br>正解：'+esc(q.answer)+' ／ あなたの回答：'+esc(r.answers[i])+'<br>'+esc(q.explanation)+'</p>'+
+   (!ok&&cfg.id!=='reception'?aiReviewButton(title,q.prompt,r.answers[i],q.answer,q.explanation):'')+'</div>';
+ }).join('');
+ const tape=cfg.id==='radio'?'<details class="field-tape"><summary>受信音声を文字で見直す</summary><p>'+esc(pack.transcript)+'</p></details>':'';
+ return dossier({stamp:outcomeHTML(r.score,5,false),title:esc(title),items:kv('今回の分野',esc(cfg.topics[level])),after:'<div class="sec"><h2>全問の見直し</h2><div class="card paper">'+answers+tape+'</div></div>',
+  notice:r.saved?'':'<p class="notice">成績を端末に保存できませんでした。次の難易度は解放していません。</p>',
+  next:btn(next?'次のステージへ':'再挑戦（新しい問題）','event-start',true,'data-event="'+cfg.id+'" data-stage="'+(next?level+1:level)+'"','btn-wide'),
+  buttons:btn('難易度選択へ','mission',false,'data-event="'+cfg.id+'"','btn-quiet')});
+}
+function fieldInterrupt(){
+ if(state.page!=='field-play'||!['observe','listen'].includes(fieldRound?.phase))return;
+ fieldCancelAudio();clearTimers();fieldRound.phase='interrupted';render();
+}
+
 /* Registry of events (種目). One row here puts a progress line on the command room, a stage list under "任務を選ぶ" and a block on the records page.
    Fields: id, file, name, en, lead, flow[], progress(), next(), stages(), start(id), panel(), recent() and optional free / exam ({page,note}), after(id).
    Scoring, unlocking and review-vs-fresh rules stay in the functions above (recordStage, stageUnlocked, stageSeen, wdGo, wdAnswer); rows only call them. */
@@ -756,6 +918,7 @@ const EVENTS=[
    stages(){return IQ_LEVELS.map((l,i)=>{const r=iqStats[i];return{id:String(i),status:r?.cleared?'cleared':!iqUnlocked(i)?'locked':r?'attempted':'ready',title:l.name,sub:l.topic,brief:{name:'IQチャレンジ',rows:[['出題',esc(l.topic)+'から5問'],['合格条件','全問正解で次が解放'],['得点','正式なIQ値ではありません']]}}})},
    start(id){return /^[0-2]$/.test(id)&&iqGo(Number(id))},recent(){return null},
    panel(){const rows=IQ_LEVELS.map((l,i)=>iqStats[i]?kv(l.name,(iqStats[i].best??0)+' / '+IQ_N+(iqStats[i].cleared?'・合格':'')):'').join('');return rows?'<div class="card paper">'+rows+'</div>':''}}
+ ,...FIELD_CONFIGS.map(fieldEvent)
 ];
 const evOf=id=>EVENTS.find(e=>e.id===id);
 function lastEventId(){const v=read(LAST_KEY,null);return v&&typeof v==='object'&&EVENTS.some(e=>e.id===v.id)?v.id:null}
@@ -829,7 +992,7 @@ let timers=new Set(),raf=0,token=0,deadline=0;
 function clearTimers(){token++;timers.forEach(clearTimeout);timers.clear();cancelAnimationFrame(raf);raf=0;deadline=0}
 function schedule(fn,ms,t=token){const id=setTimeout(()=>{timers.delete(id);if(t===token)fn()},ms);timers.add(id)}
 function buzz(){if(navigator.vibrate)navigator.vibrate(40)}
-function setPage(page){bgmStop();clearTimers();state.page=page;state.phase=null;render();window.scrollTo(0,0)}
+function setPage(page){fieldCancelAudio();bgmStop();clearTimers();state.page=page;state.phase=null;render();window.scrollTo(0,0)}
 const btn=(text,action,primary=false,extra='',cls='')=>`<button class="btn ${primary?'btn-pri':cls==='btn-quiet'?'':'btn-ghost'}${cls?' '+cls:''}" data-action="${action}" ${extra}>${text}</button>`;
 const iconImg=(id,cls='')=>`<img class="${cls}" src="${ASSETS[id]}" alt="" draggable="false">`;
 function menu(exam){
@@ -954,7 +1117,7 @@ function examResult(){
 function dateFmt(t){try{return new Intl.DateTimeFormat('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(t))}catch(e){return ''}}
 const NAV=[['home','司令室',IC.home],['mission','任務',IC.mission],['records','記録',IC.records],['settings','設定',IC.settings]];
 const NAV_OF={home:'home',stages:'mission',training:'mission','exam-menu':'mission',result:'mission','exam-result':'mission','weekday-result':'mission','iq-result':'mission',records:'records',settings:'settings'};
-const TITLES={home:'司令室',stages:'任務を選ぶ',brief:'任務指令',stage:'証拠観察室',question:'報告室',result:'審査結果','exam-result':'配属判定',training:'自由訓練','exam-menu':'配属審査',records:'記録',settings:'設定','weekday-play':'日付照合室','weekday-result':'照合報告','iq-play':'推理任務','iq-result':'推理審査'};
+const TITLES={home:'司令室',stages:'任務を選ぶ',brief:'任務指令',stage:'証拠観察室',question:'報告室',result:'審査結果','exam-result':'配属判定',training:'自由訓練','exam-menu':'配属審査',records:'記録',settings:'設定','weekday-play':'日付照合室','weekday-result':'照合報告','iq-play':'推理任務','iq-result':'推理審査','field-play':'任務遂行中','field-result':'任務審査'};
 function shell(inner,page){
   const cur=NAV_OF[page]||'home',t=totals(),nav=cls=>NAV.map(([a,n,i])=>'<button class="'+cls+'" data-action="'+a+'"'+(a===cur?' aria-current="page"':'')+'>'+i+'<span>'+n+'</span></button>').join('');
   return '<div class="shell"><aside class="sidebar" aria-label="主ナビゲーション"><div class="brand"><div class="seal" aria-hidden="true">別</div><b>別班配属テスト</b><span>SPECIAL ASSIGNMENT DIVISION</span></div><nav>'+nav('navbtn')+'</nav><div class="side-foot">記録 '+t.done+' / '+t.total+' クリア<span class="bgm-state" data-bgm-state hidden></span></div></aside><main class="main"><div class="wrap">'+inner+'</div></main></div><nav class="tabbar" aria-label="主ナビゲーション">'+nav('tab')+'</nav>';
@@ -963,6 +1126,8 @@ let lastKey='',dossierFor=null,stampBuzzFor=null,sealUI=null;
 function render(){
   const p=state.page;let inner,layer='omote';
   switch(p){
+    case 'field-play':inner=fieldPlay();layer='ura';break;
+    case 'field-result':inner=fieldResult();break;
     case 'iq-play':inner=iqPlay();layer='ura';break;
     case 'iq-result':inner=iqResult();break;
     case 'weekday-play':inner=wdPlay();layer='ura';break;
@@ -991,6 +1156,10 @@ function leave(){if(['brief','stage','question','result'].includes(state.page)&&
 app.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const a=b.dataset.action;switch(a){
  case 'event-start':{const ev=evOf(b.dataset.event);if(!ev)break;if(ev.start(b.dataset.stage)){if(ev.id!=='memory')exitCampaign();state.missionId=ev.id;markLast(ev.id,b.dataset.stage)}break}
  case 'enter':{const ev=evOf(b.dataset.event);exitCampaign();if(ev)state.missionId=ev.id;setPage(b.dataset.page);break}
+ case 'field-show':fieldShow();break;
+ case 'field-distractor':if(state.page==='field-play'&&fieldRound?.phase==='distractor')fieldReport();break;
+ case 'field-answer':fieldAnswer(b.dataset.value);break;
+ case 'field-leave':if(confirm('現在の訓練を終了しますか？'))showMissions(fieldRound.cfg.id);break;
  case 'iq-answer':iqAnswer(b.dataset.value);break;
  case 'iq-leave':if(confirm('現在の訓練を終了しますか？'))showMissions('iq');break;
  case 'wd-answer':wdAnswer(+b.dataset.value);break;
@@ -1018,11 +1187,13 @@ app.addEventListener('click',e=>{const b=e.target.closest('button[data-action]')
  case 'unseal':if(sealPending()&&sealUI&&sealUI.face){state.sealed=true;render();window.scrollTo(0,0)}break;
  case 'bgm-toggle':if(bgmPlaying)bgmStop();else bgmPlay();render();break;
 }});
+app.addEventListener('submit',e=>{if(e.target.matches('[data-field-number]')){e.preventDefault();fieldAnswer(e.target.querySelector('input').value)}});
 app.addEventListener('input',e=>{if(e.target.id==='answer'&&state.page==='question'){state.draft=e.target.value;$('#answer-btn').disabled=!valid(state.round.questions[state.index],state.draft)}});
 app.addEventListener('change',e=>{if(e.target.id==='bgm-volume'){const v=+e.target.value;if(BGM_VOLUMES.includes(v)){prefs.bgmVolume=v;write(PREF,prefs);if(bgmAudio)bgmAudio.volume=v}}if(e.target.id==='defSec'){const v=+e.target.value;if(!DURATIONS.includes(v))return;prefs.duration=v;state.duration=v;write(PREF,prefs);toast('観察秒数の既定を保存しました')}});
 app.addEventListener('keydown',e=>{if(e.target.id==='answer'&&e.key==='Enter'){e.preventDefault();answer()}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){bgmStop();interrupt()}});window.addEventListener('pagehide',()=>{bgmStop();interrupt()});window.addEventListener('blur',()=>{if(isVisibleStage())interrupt()});window.addEventListener('pageshow',e=>{if(e.persisted&&isVisibleStage())interrupt()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){bgmStop();interrupt();fieldInterrupt()}});window.addEventListener('pagehide',()=>{bgmStop();interrupt();fieldInterrupt()});window.addEventListener('blur',()=>{if(isVisibleStage())interrupt()});window.addEventListener('pageshow',e=>{if(e.persisted&&isVisibleStage())interrupt()});
 render();
 </script>
 <script src="assets/ai-review.js" defer></script>
+<script type="module" src="assets/field-content.js"></script>
 </body></html>

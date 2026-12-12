@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-label="無線傍受：琥珀色の計器と受信波形">
+<defs><radialGradient id="bg" cx="64%" cy="47%" r="68%"><stop stop-color="#35414a"/><stop offset="1" stop-color="#10151c"/></radialGradient><linearGradient id="metal" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#333d42"/><stop offset="1" stop-color="#10141a"/></linearGradient><pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0v48" fill="none" stroke="#e2bd70" stroke-opacity=".17"/></pattern></defs>
+<path fill="url(#bg)" d="M0 0h1200v760H0z"/><path fill="url(#grid)" d="M0 0h1200v760H0z" opacity=".52"/>
+<g fill="none" stroke="#c5a86a" opacity=".42"><path d="M60 89V57h95m985 32V57h-95M60 671v32h95m985-32v32h-95"/><path d="M171 180h220m-220 16h146m-146 16h99m672 350h93m-93 16h132m-132 16h63"/></g>
+<g transform="translate(313 160) rotate(-8 340 233)">
+<rect x="29" y="87" width="648" height="397" rx="27" fill="#0a0c10" opacity=".72"/><path d="M588 84 643-28" stroke="#1b2229" stroke-width="18" stroke-linecap="round"/><path d="M588 84 643-28" stroke="#a59778" stroke-width="5" stroke-linecap="round"/>
+<rect x="18" y="62" width="650" height="394" rx="26" fill="url(#metal)" stroke="#8a826e" stroke-width="5"/><rect x="40" y="85" width="606" height="347" rx="17" fill="none" stroke="#66695e" stroke-width="2"/>
+<rect x="72" y="111" width="528" height="135" rx="12" fill="#251e18" stroke="#a69873" stroke-width="3"/><path d="M87 130h499v97H87z" fill="url(#grid)"/><path d="M98 182h66l20-19 23 44 18-71 20 56 17-21 16 11h58l19-25 17 49 18-61 18 39 21-12 16 10h143" fill="none" stroke="#f5bc64" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<g stroke="#7a8079" stroke-width="6" stroke-linecap="round"><path d="M88 286h310m-310 21h310m-310 21h310m-310 21h310m-310 21h310m-310 21h310"/></g>
+<circle cx="508" cy="338" r="61" fill="#10141b" stroke="#b29a65" stroke-width="4"/><circle cx="508" cy="338" r="44" fill="#303a40" stroke="#59605e" stroke-width="4"/><path d="m508 338 18-24" stroke="#edbc71" stroke-width="7" stroke-linecap="round"/><circle cx="583" cy="393" r="8" fill="#f5bc64"/>
+</g></svg>

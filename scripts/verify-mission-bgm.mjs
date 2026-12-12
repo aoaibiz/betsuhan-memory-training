@@ -9,7 +9,7 @@ const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(path!=='/'&&!/^\/assets\/[a-z0-9_.-]+$/i.test(path)){res.writeHead(404).end();return}
   const file=path==='/'?'index.html':path.slice(1);
-  const type={html:'text/html; charset=utf-8',mp3:'audio/mpeg',jpg:'image/jpeg',webp:'image/webp',svg:'image/svg+xml'}[file.split('.').at(-1)]||'application/octet-stream';
+  const type={html:'text/html; charset=utf-8',mp3:'audio/mpeg',jpg:'image/jpeg',webp:'image/webp',js:'text/javascript; charset=utf-8',svg:'image/svg+xml'}[file.split('.').at(-1)]||'application/octet-stream';
   try{const data=await readFile(new URL('../'+file,import.meta.url));res.writeHead(200,{'Content-Type':type}).end(data)}
   catch{res.writeHead(404).end()}
 });
@@ -94,6 +94,7 @@ try{
     await action('enter','[data-page="exam-menu"]').click();await silent();
     await action('exam-start').click();await started();
     await action('leave').click();await silent();
+    for(const id of ['reception','radio','mental']){await select(id,'0');await action('field-leave').click();await silent()}
     assert.deepEqual(errors,[]);
     console.log(width+'px: '+plays+' real plays; all mission starts, memory interruption/restart, weekday next, IQ retry/resume, free, exam, volume and stops');
     await page.close();

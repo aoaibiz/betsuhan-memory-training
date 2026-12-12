@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 450" role="img" aria-label="暗算決裁の書類と計算卓">
+<defs>
+  <linearGradient id="d" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#101210"/><stop offset=".58" stop-color="#242117"/><stop offset="1" stop-color="#43331c"/></linearGradient>
+  <linearGradient id="p" x2="1" y2="1"><stop stop-color="#d4b985"/><stop offset="1" stop-color="#8f784c"/></linearGradient>
+  <radialGradient id="l"><stop stop-color="#c29a50" stop-opacity=".36"/><stop offset="1" stop-color="#c29a50" stop-opacity="0"/></radialGradient>
+  <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#846a3c" stroke-opacity=".15"/></pattern>
+</defs>
+<path fill="url(#d)" d="M0 0h900v450H0z"/><path fill="url(#grid)" d="M0 0h900v450H0z"/><ellipse cx="596" cy="212" rx="400" ry="270" fill="url(#l)"/>
+<g transform="translate(284 59) rotate(-10 240 170)">
+  <rect x="18" y="15" width="422" height="298" rx="17" fill="#000" opacity=".48"/>
+  <rect x="10" y="7" width="422" height="298" rx="17" fill="#6e5330" stroke="#a88b52" stroke-width="3"/>
+  <rect width="423" height="295" rx="16" fill="url(#p)" stroke="#d7be83" stroke-width="2"/>
+  <path d="M32 30h214M32 44h129M32 71h361" stroke="#513d26" stroke-opacity=".8" stroke-width="4"/>
+  <path d="M35 104h350v140H35zM35 139h350m-350 36h350m-350 34h350M245 104v140m71-140v140" fill="none" stroke="#604325" stroke-width="2"/>
+  <g stroke="#604325" stroke-width="5" stroke-linecap="round"><path d="M52 123h130m-130 34h146m-146 36h88m-88 35h108M260 123h34m-34 34h42m-42 36h26m-26 35h34m37-105h39m-39 34h26m-26 36h31m-31 35h38" /></g>
+  <g transform="translate(282 245) rotate(-7)"><rect width="106" height="30" rx="3" fill="none" stroke="#863b31" stroke-width="3"/><path d="M15 16h76" stroke="#863b31" stroke-width="3" stroke-dasharray="5 4"/></g>
+</g>
+<g transform="translate(642 126) rotate(11 87 127)">
+  <rect x="11" y="13" width="168" height="264" rx="17" fill="#000" opacity=".45"/><rect width="168" height="264" rx="17" fill="#191b19" stroke="#947248" stroke-width="4"/>
+  <rect x="14" y="17" width="140" height="54" rx="7" fill="#4f6050" stroke="#9d9d66"/><path d="M52 33v21m21-21h14v21H73zm26 0h14v21H99zm25 0h14v21h-14z" fill="none" stroke="#d7dfad" stroke-width="3"/>
+  <g fill="#5b513a" stroke="#a48451" stroke-width="1"><path d="M16 88h33v29H16zm51 0h33v29H67zm51 0h33v29h-33zM16 130h33v28H16zm51 0h33v28H67zm51 0h33v28h-33zM16 172h33v28H16zm51 0h33v28H67zm51 0h33v28h-33zM16 215h33v28H16zm51 0h33v28H67z"/><path d="M118 215h33v28h-33z" fill="#b78c48"/></g>
+</g>
+<path d="M35 53v-18h26m778 0h26v18M35 397v18h26m778 0h26v-18" stroke="#b58c4f" stroke-width="2" fill="none"/>
+</svg>
