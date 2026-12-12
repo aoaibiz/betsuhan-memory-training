@@ -31,6 +31,15 @@ try {
     const {horizontal,warning}=await page.evaluate(()=>({horizontal:document.documentElement.scrollWidth>innerWidth,warning:[...document.querySelectorAll('main button')].filter(b=>b.textContent.includes('再挑戦')&&b.getBoundingClientRect().height<44).length}));
     assert.equal(horizontal,false,'horizontal overflow');assert.equal(warning,0,'small retry control');
   };
+  const stageTreatment=async(page,ids)=>{
+    const R=await page.locator('main .stage').evaluateAll(nodes=>Object.fromEntries(nodes.map(n=>[n.dataset.stage,{label:n.innerText,disabled:n.disabled,next:n.classList.contains('is-next'),bg:getComputedStyle(n).backgroundColor}])));
+    const [passed,next,locked]=ids.map(id=>R[id]);
+    assert.match(passed.label,/✓ 合格/);assert.equal(passed.disabled,false);assert.equal(passed.bg,'rgb(228, 238, 228)');assert.equal(passed.next,false);
+    assert.match(next.label,/(次の挑戦|再挑戦) →/);assert.equal(next.disabled,false);assert.equal(next.bg,'rgb(255, 250, 240)');assert.equal(next.next,true);
+    assert.match(locked.label,/未解放/);assert.equal(locked.disabled,true);assert.equal(locked.bg,'rgb(223, 216, 203)');assert.equal(locked.next,false);
+    assert.equal(Object.values(R).filter(x=>x.next).length,1);
+    await bounds(page);
+  };
   const start=async(page,event,id)=>{
     await page.locator('nav button[data-action="mission"]:visible').first().click();
     assert.deepEqual(await page.locator('.mission-card').evaluateAll(nodes=>nodes.map(n=>n.dataset.event)),['memory','weekday','iq'],'Add browser freshness/entry coverage before introducing another card');
@@ -142,6 +151,7 @@ try {
     assert.match(await page.locator('[data-stage="memory-instant-20"]').innerText(),/合格/);
     assert.equal(await page.locator('[data-stage="memory-instant-10"]').isEnabled(),true);
     assert.equal(await page.locator('[data-stage="memory-instant-5"]').isDisabled(),true);
+    await stageTreatment(page,['memory-instant-20','memory-instant-10','memory-instant-5']);
     await page.getByRole('button',{name:'ジャンル選択へ'}).click();
     assert.equal(await page.locator('.genre-card').count(),4);
     await page.getByRole('button',{name:'任務一覧へ'}).click();
@@ -161,6 +171,7 @@ try {
     assert.match(await page.locator('main [data-stage="0"]').innerText(),/合格/);
     assert.equal(await page.locator('main [data-stage="1"]').isEnabled(),true);
     assert.equal(await page.locator('main [data-stage="2"]').isDisabled(),true);
+    await stageTreatment(page,['0','1','2']);
     await page.reload();await start(page,'weekday','0');
     const reloaded=await weekday(page,false);
     assert.equal(new Set([...fails,...passes,...reloaded]).size,15,'Weekday dates repeated across reload');
@@ -175,6 +186,7 @@ try {
     assert.match(await page.locator('main [data-stage="0"]').innerText(),/合格/);
     assert.equal(await page.locator('main [data-stage="1"]').isEnabled(),true);
     assert.equal(await page.locator('main [data-stage="2"]').isDisabled(),true);
+    await stageTreatment(page,['0','1','2']);
     await page.reload();
     await start(page,'iq','0');
     const iq3=await runIQ(page,true,0);
