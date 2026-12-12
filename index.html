@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3eee1"><meta name="robots" content="noindex,nofollow,noarchive"><title>別班配属テスト｜司令室</title><meta name="app-revision" content="redesign-v3-bgm-20261212"><style>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3eee1"><meta name="robots" content="noindex,nofollow,noarchive"><title>別班配属テスト｜司令室</title><meta name="app-revision" content="verdict-fresh-retry-20261212"><style>
 :root{
   --washi:#f3eee1; --washi-card:#faf7ec; --sand:#e7ddc6; --sand-dk:#d8ccab;
   --sumi:#201a13; --sumi-2:#4a4234;
@@ -242,6 +242,14 @@ svg.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;str
 @keyframes stamp{from{opacity:0;transform:rotate(-8deg) scale(1.4)}to{opacity:1;transform:rotate(-8deg) scale(1)}}
 .stamp b{font-size:20px;letter-spacing:.1em;display:block}
 .stamp span{font-size:11px;display:block;font-family:var(--gothic)}
+.outcome{--ink:#17483d;--tint:#e6efe8;display:grid;justify-items:center;align-content:center;gap:4px;width:min(100%,256px);min-height:156px;margin:4px auto 18px;padding:12px;background:var(--tint);color:var(--ink);border:2px solid currentColor;border-radius:38px;font-family:var(--gothic);text-align:center}
+.outcome.fail{--ink:#812b25;--tint:#f6e7e1;border-radius:8px}
+.outcome svg{width:40px;height:40px;margin-bottom:2px}
+.outcome strong{font:700 28px/1.15 var(--mincho);letter-spacing:.14em;text-indent:.14em}
+.outcome span{font-size:13px;font-weight:700;line-height:1.4;font-variant-numeric:tabular-nums}
+.outcome .outcome-review{padding-top:5px;border-top:1px solid currentColor;font-size:11px}
+.verdict .outcome{width:min(100%,164px);min-height:128px;flex:none;margin:0}
+.verdict .outcome svg{width:32px;height:32px}
 .wd-answers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
 .wd-answers .btn{padding:0 4px;letter-spacing:0;white-space:nowrap;border:1px solid var(--hair-2);background:var(--washi-card);color:var(--sumi);font-weight:700;border-radius:var(--r-input);min-height:52px}
 .wd-date{font-size:clamp(22px,6vw,32px);font-variant-numeric:tabular-nums;margin-bottom:4px}
@@ -364,19 +372,33 @@ let stageNovelty=read(NOVELTY_KEY,{});
 if(!stageNovelty||typeof stageNovelty!=='object'||Array.isArray(stageNovelty))stageNovelty={};
 function boardKey(round){return JSON.stringify(round.boards.map(board=>board.map(({id,color,digits})=>[id,color??null,digits??null])));}
 function answerKey(round){return JSON.stringify(round.questions.map(q=>JSON.stringify([q.text,Array.isArray(q.answer)?[...q.answer].sort():q.answer])).sort());}
-function drawStage(s){
-  const latest=read(NOVELTY_KEY,stageNovelty);if(latest&&typeof latest==='object'&&!Array.isArray(latest))stageNovelty=latest;
-  const history=Array.isArray(stageNovelty[s.kind])?stageNovelty[s.kind]:[], old=stableRound(s), oldBoard=boardKey(old),oldAnswer=answerKey(old);
-  for(let i=0;i<32;i++){
-    const data=MODULES[s.kind].create(),b=boardKey(data),a=answerKey(data);
-    if(b===oldBoard||a===oldAnswer||history.some(x=>x?.b===b||x?.a===a))continue;
-    // Reserve at draw time: reload and abandoned exposures cannot repeat in the recent window.
-    stageNovelty[s.kind]=[{b,a},...history].slice(0,32);write(NOVELTY_KEY,stageNovelty);
-    return {id:uid(),kind:s.kind,...data};
+const MEMORY_NOVELTY_LIMIT=128;
+function drawMemory(kind,previous=[]){
+  if(!Object.hasOwn(MODULES,kind))return null;
+  const disk=read(NOVELTY_KEY,{}),stored=disk&&typeof disk==='object'&&!Array.isArray(disk)?disk:{};
+  const local=Array.isArray(stageNovelty[kind])?stageNovelty[kind]:[];
+  const shared=Array.isArray(stored[kind])?stored[kind]:[];
+  const history=[...new Map([...local,...shared].filter(x=>typeof x?.b==='string'&&typeof x?.a==='string').map(x=>[JSON.stringify([x.b,x.a]),x])).values()].slice(0,MEMORY_NOVELTY_LIMIT);
+  const excluded=[...history,...previous.filter(r=>r?.kind===kind).map(r=>({b:boardKey(r),a:answerKey(r)}))];
+  const boards=new Set(excluded.map(x=>x.b)),answers=new Set(excluded.map(x=>x.a));
+  for(let i=0;i<64;i++){
+    const data=MODULES[kind].create(),b=boardKey(data),a=answerKey(data);
+    if(boards.has(b)||answers.has(a))continue;
+    // Reserve before display, even if the run is abandoned or the page is reloaded.
+    stageNovelty={...stored,...stageNovelty,[kind]:[{b,a},...history].slice(0,MEMORY_NOVELTY_LIMIT)};
+    write(NOVELTY_KEY,stageNovelty);
+    return {id:uid(),kind,...data};
   }
   return null;
 }
-function startStage(id){const s=STAGES.find(x=>x.id===id);if(!s||!stageUnlocked(id))return;const prepared=drawStage(s);if(!prepared){const prev=document.getElementById('novelty-alert');if(!prev)document.querySelector('main')?.insertAdjacentHTML('afterbegin','<p class="notice" id="novelty-alert" role="alert">未見の問題を作れませんでした。既出問題では採点しません。もう一度お試しください。</p>');return}state.exam=null;state.stageId=id;state.duration=s.duration;state.stageNewlyCleared=false;launch(s.kind,false,prepared)}
+function drawStage(s,previous){return drawMemory(s.kind,[stableRound(s),previous])}
+function noveltyAlert(){if(!document.getElementById('novelty-alert'))document.querySelector('main')?.insertAdjacentHTML('afterbegin','<p class="notice" id="novelty-alert" role="alert">新しい問題を用意できませんでした。既出の問題では採点しません。もう一度お試しください。</p>')}
+function startStage(id){
+  const s=STAGES.find(x=>x.id===id);if(!s||!stageUnlocked(id))return false;
+  const prepared=drawStage(s,state.round);if(!prepared){noveltyAlert();return false}
+  state.exam=null;state.stageId=id;state.duration=s.duration;state.stageNewlyCleared=false;
+  launch(s.kind,false,prepared);return true;
+}
 function stageSeen(){if(!state.stageId)return;const r=stageRecord(state.stageId);if(!r.seen){campaign[state.stageId]={...r,seen:true};write(STAGE_KEY,campaign)}}
 function recordStage(r){if(!state.stageId)return;const old=stageRecord(state.stageId),freshClear=old.freshClear===true||(!r.retry&&r.score===r.total&&r.total>0),cleared=!!old.cleared||freshClear;state.stageNewlyCleared=cleared&&!old.cleared;campaign[state.stageId]={seen:true,cleared,freshClear,attempts:(old.attempts||0)+1,last:r.pct,best:!r.retry?Math.max(old.best??0,r.pct):old.best??null,clearedAt:old.clearedAt||(cleared?Date.now():null)};write(STAGE_KEY,campaign)}
 function exitCampaign(){state.stageId=null;state.exam=null;state.round=null;state.duration=prefs.duration}
@@ -393,7 +415,8 @@ const WD_LEVELS=[
 ];
 const wdSaved=read(WD_KEY,{});
 let wdStats=wdSaved&&typeof wdSaved==='object'&&!Array.isArray(wdSaved)?wdSaved:{};
-let wd=null;
+let wd=null,wdRecent=[];
+const WD_NOVELTY_KEY='betsuhan-weekday-recent-v1',WD_NOVELTY_LIMIT=150;
 const wdLeap=y=>y%4===0&&(y%100!==0||y%400===0);
 const wdDate=(y,m,d)=>({y,m,d});
 const wdLabel=({y,m,d})=>y+'年'+m+'月'+d+'日';
@@ -422,13 +445,15 @@ function wdSet(level,previous=[]){
   return shuffle(tasks.map(make=>{for(let i=0;i<256;i++){const x=make();if(!seen.has(wdLabel(x))){seen.add(wdLabel(x));return x}}throw Error('no fresh date')}));
 }
 const wdUnlocked=i=>i===0||wdStats[i-1]?.cleared===true;
-function wdGo(i,retry=false){
-  if(!Number.isInteger(i)||!WD_LEVELS[i]||!wdUnlocked(i)|| (retry&&wd?.level!==i))return;
-  const recent=read('betsuhan-weekday-recent-v1',[]);
-  let dates;try{dates=retry?wd.dates:wdSet(i,(Array.isArray(recent)?recent:[]).concat(wd?.dates??[]));}catch{if(!document.getElementById('novelty-alert'))document.querySelector('main')?.insertAdjacentHTML('afterbegin','<p class="notice" id="novelty-alert" role="alert">未見の問題を作れませんでした。既出問題では採点しません。</p>');return}
-  if(!retry)write('betsuhan-weekday-recent-v1',[...dates,...(Array.isArray(recent)?recent:[])].slice(0,60));
-  wd={level:i,dates,retry,answers:[],saved:true};
-  setPage('weekday-play');bgmPlay();wdFocus();
+function wdGo(i){
+  if(!Number.isInteger(i)||!WD_LEVELS[i]||!wdUnlocked(i))return false;
+  const disk=read(WD_NOVELTY_KEY,[]);
+  const validDate=x=>Number.isInteger(x?.y)&&Number.isInteger(x.m)&&Number.isInteger(x.d);
+  const recent=[...new Map([...wdRecent,...(Array.isArray(disk)?disk:[])].filter(validDate).map(x=>[wdLabel(x),x])).values()].slice(0,WD_NOVELTY_LIMIT);
+  let dates;try{dates=wdSet(i,recent.concat(wd?.dates??[]))}catch{noveltyAlert();return false}
+  wdRecent=[...dates,...recent].slice(0,WD_NOVELTY_LIMIT);write(WD_NOVELTY_KEY,wdRecent);
+  wd={level:i,dates,retry:false,answers:[],saved:true};
+  setPage('weekday-play');bgmPlay();wdFocus();return true;
 }
 function wdFocus(){document.querySelector('[data-wd-focus]')?.focus({preventScroll:true})}
 function wdAnswer(value){
@@ -463,7 +488,7 @@ const IC={
 function stepper(flow,at){return '<ol class="stepper" aria-label="任務の進行">'+flow.map((s,i)=>'<li class="'+(i<at?'done':i===at?'now':'')+'"'+(i===at?' aria-current="step"':'')+'><i class="bar" aria-hidden="true"></i>'+s+'</li>').join('')+'</ol>'}
 function playScreen(o){return '<section class="screen play" aria-labelledby="h-play"><div class="playbar"><button class="iconbtn" data-action="'+o.back+'" aria-label="前の画面に戻る">‹</button><span class="bgm-slot" data-bgm-mute hidden></span></div><p class="eyebrow">'+o.eyebrow+'</p><h1 id="h-play" class="mincho ptitle">'+o.title+'</h1>'+stepper(o.flow,o.step)+(o.desk||'')+'<div class="paper sheet'+(o.still?' still':'')+(o.cls?' '+o.cls:'')+'" id="phaseBox">'+o.body+'</div>'+(o.after||'')+'</section>'}
 const stampHTML=(t,s)=>'<div class="stamp" role="img" aria-label="判定：'+t+'"><div><b>'+t+'</b><span>'+s+'</span></div></div>';
-function dossier(o){return '<section class="screen" aria-labelledby="h-dos"><p class="eyebrow top">審査票</p><h1 id="h-dos" class="mincho h1">判定ドシエ</h1><div class="card paper top"><div class="verdict">'+o.stamp+'<div class="verdict-body"><h2>'+o.title+'</h2>'+(o.sub?'<p class="sub">'+o.sub+'</p>':'')+'<div class="items">'+o.items+'</div></div></div></div>'+(o.extra||'')+'<div class="sec"><h2>つまずいた箇所</h2><div class="card paper">'+o.trip+(o.advice?'<p class="note">'+o.advice+'</p>':'')+'</div></div>'+(o.notice||'')+'<div class="sec">'+o.next+'<div class="btnrow center">'+o.buttons+'</div><p class="note center">復習は初見ベスト・クリア・解放に反映されません。</p></div></section>'}
+function dossier(o){return '<section class="screen" aria-labelledby="h-dos"><p class="eyebrow top">審査票</p><h1 id="h-dos" class="mincho h1">判定ドシエ</h1><div class="card paper top"><div class="verdict">'+o.stamp+'<div class="verdict-body"><h2>'+o.title+'</h2>'+(o.sub?'<p class="sub">'+o.sub+'</p>':'')+'<div class="items">'+o.items+'</div></div></div></div>'+(o.extra||'')+'<div class="sec"><h2>つまずいた箇所</h2><div class="card paper">'+o.trip+(o.advice?'<p class="note">'+o.advice+'</p>':'')+'</div></div>'+(o.notice||'')+'<div class="sec">'+o.next+'<div class="btnrow center">'+o.buttons+'</div></div></section>'}
 
 /* FILE 02: 曜日当ての画面(出題・採点は wdGo・wdAnswer のまま) */
 function wdTitle(){return nb('曜日当て')+nb('・'+WD_LEVELS[wd.level].name.split('：')[0])}
@@ -473,25 +498,24 @@ function wdPlay(){
    body:'<p class="qcount">問 '+(i+1)+' / 5</p><h2 class="qtext wd-date" tabindex="-1" data-wd-focus>'+wdLabel(x)+'</h2><p class="sub">この日は何曜日？</p><div class="wd-answers" role="group" aria-label="曜日を回答">'+WD_NAMES.map((n,k)=>btn(n,'wd-answer',false,'data-value="'+k+'"')).join('')+'</div>',
    after:wdReference()});
 }
-const wdVerdict=()=>verdictOf(wd.retry,wd.score===5?100:0);
 function wdStamp(){
-  const v=wdVerdict();if(stampBuzzFor!==wd){stampBuzzFor=wd;playStamp();buzz()}
+  if(stampBuzzFor!==wd){stampBuzzFor=wd;playStamp();buzz()}
   return playScreen({back:'wd-leave',eyebrow:'任務遂行中'+(wd.retry?'・復習':''),title:wdTitle(),flow:FLOW_PLAIN,step:2,still:true,
-   body:'<div class="filebox">'+stampHTML(v.t,'審査済み')+'<div class="btnrow center">'+btn('審査票を開く','dossier',true)+btn('再挑戦（新しい問題）','event-start',false,'data-event="weekday" data-stage="'+wd.level+'"')+'</div></div>'});
+   body:'<div class="filebox">'+outcomeHTML(wd.score,wd.dates.length,wd.retry)+'<div class="btnrow center">'+btn('審査票を開く','dossier',true)+btn('再挑戦（新しい問題）','event-start',false,'data-event="weekday" data-stage="'+wd.level+'"')+'</div></div>'});
 }
 function wdResult(){
-  const next=wd.level+1,goNext=!wd.retry&&wd.score===5&&!!WD_LEVELS[next],t=goNext?next:wd.level,v=wdVerdict(),[lv,topic]=WD_LEVELS[wd.level].name.split('：');
+  const next=wd.level+1,goNext=!wd.retry&&wd.score===5&&!!WD_LEVELS[next],t=goNext?next:wd.level,[lv,topic]=WD_LEVELS[wd.level].name.split('：');
   const items=wd.dates.map((x,i)=>{
     const c=wdCalc(x),ok=wd.answers[i]===c.answer;
     const reason=c.adjust?'うるう年の1・2月なので −1。':wdLeap(x.y)?'うるう年でも3月以降なので −1 しない。':'平年なので −1 しない。';
     return kv(wdLabel(x),ok?'正解':'不正解')+'<p class="wd-math">'+[c.yy,c.q,c.code,x.d,c.century].join(' ＋ ')+(c.adjust?' − 1':'')+' ＝ '+c.total+'<br>÷ 7 の余り '+c.answer+'。'+reason+'</p>';
   }).join('');
   const bad=wd.dates.map((x,i)=>({x,c:wdCalc(x),a:wd.answers[i]})).filter(o=>o.a!==o.c.answer);
-  return dossier({stamp:stampHTML(v.t,wd.score+' / 5 正解'),title:nb('曜日当て')+nb('・'+lv)+nb('（'+topic+'）'),sub:wd.retry?'':'初見の記録です。',items,
+  return dossier({stamp:outcomeHTML(wd.score,wd.dates.length,wd.retry),title:nb('曜日当て')+nb('・'+lv)+nb('（'+topic+'）'),sub:wd.retry?'':'初見の記録です。',items,
     trip:bad.length?bad.map(o=>kv(wdLabel(o.x),'「'+WD_NAMES[o.c.answer]+'」ではなく「'+WD_NAMES[o.a]+'」と報告')).join(''):'<p class="sub">つまずきなし。全問一致。</p>',
     notice:wd.saved?'':'<p class="notice">端末に成績を保存できませんでした。</p>',
-    next:btn(goNext?'次のステージへ':'次に解く新しい問題へ（同条件・新問）','event-start',true,'data-event="weekday" data-stage="'+t+'"','btn-wide'),
-    buttons:btn('この問題を復習する','wd-retry')+btn('任務一覧へ戻る','mission',false,'data-event="weekday"','btn-quiet'),
+    next:btn(goNext?'次のステージへ':'再挑戦（新しい問題）','event-start',true,'data-event="weekday" data-stage="'+t+'"','btn-wide'),
+    buttons:btn('任務一覧へ戻る','mission',false,'data-event="weekday"','btn-quiet'),
     extra:'<div class="sec">'+wdReference()+'</div>'});
 }
 function wdRecordPanel(){
@@ -517,7 +541,7 @@ const EVENTS=[
   next(){const s=continueStage(MISSIONS[0]);return s?{id:s.id,title:MODULES[s.kind].name,detail:LEVELS[s.duration]+'・観察'+s.duration+'秒',seen:!!stageRecord(s.id).seen}:null},
   after(id){const s=nextStage(id);return s?MODULES[s.kind].name+'・'+LEVELS[s.duration]:null},
   stages(){return KEYS.flatMap(k=>MISSIONS[0].stages.filter(s=>s.kind===k).map(s=>{const r=stageRecord(s.id),st=stageState(s.id),b=MOD_BRIEF[k];return{id:s.id,num:stageNumber(s.id),group:k,groupName:MODULES[k].name,groupEn:MOD_EN[k],status:st,fresh:r.freshClear===true,title:LEVELS[s.duration],sub:'観察 '+s.duration+'秒',brief:{name:MODULES[k].name,rows:[['内容',esc(b[0])],['観察時間',nb(s.duration+'秒')+'（終わると盤面は消えます）'],['報告',esc(b[1])]]}}}))},
-  start(id){startStage(id)},
+  start(id){return startStage(id)},
   recent(){const r=store.records[store.records.length-1];return r?{at:r.at,text:(MODULES[r.kind]?.name??r.kind)+'　'+r.score+' / '+r.total+(r.retry?'（復習）':'')}:null},
   panel(){
    const ss=MISSIONS[0].stages,tgt=continueStage(MISSIONS[0]),played=s=>{const r=stageRecord(s.id);return !!(r.seen||r.cleared)};
@@ -534,7 +558,7 @@ const EVENTS=[
   next(){const i=WD_LEVELS.findIndex((_,k)=>!wdStats[k]?.cleared&&wdUnlocked(k));return i<0?null:{id:String(i),title:WD_LEVELS[i].name.split('：')[1],detail:WD_LEVELS[i].name.split('：')[0]+'・5問',seen:!!wdStats[i]}},
   after(id){const n=+id+1;return WD_LEVELS[n]?'曜日当て・'+WD_LEVELS[n].name.split('：')[0]:null},
   stages(){return WD_LEVELS.map((l,i)=>{const r=wdStats[i],un=wdUnlocked(i),cl=!!r?.cleared,[lv,topic]=l.name.split('：');return{id:String(i),num:'0'+(i+1),status:cl?'cleared':!un?'locked':r?'attempted':'ready',fresh:r?.freshClear===true,title:lv,sub:topic,brief:{name:'曜日当て',rows:[['内容','出された日付の曜日を当てる'],['報告','曜日を選択して報告']]}}})},
-  start(id){wdGo(+id)},
+  start(id){return wdGo(+id)},
   recent(){return null},
   panel(){return wdRecordPanel()},
   extra(){return wdReference()}}
@@ -587,7 +611,7 @@ function closeBrief(b){
 }
 
 let state={stageId:null,missionId:'memory',stageNewlyCleared:false,page:'home',duration:prefs.duration,kind:null,round:null,retry:false,exam:null,index:0,answers:[],draft:null,review:false,phase:null,boardIndex:0,interrupt:false,sealed:false};
-let timers=new Set(),raf=0,token=0,deadline=0,lastFinger={};
+let timers=new Set(),raf=0,token=0,deadline=0;
 function clearTimers(){token++;timers.forEach(clearTimeout);timers.clear();cancelAnimationFrame(raf);raf=0;deadline=0}
 function schedule(fn,ms,t=token){const id=setTimeout(()=>{timers.delete(id);if(t===token)fn()},ms);timers.add(id)}
 function buzz(){if(navigator.vibrate)navigator.vibrate(40)}
@@ -600,14 +624,22 @@ function menu(exam){
    +'<div class="sec"><h2>'+(exam?'試験科目':'訓練種目')+'</h2>'+(exam?'<div class="card">'+KEYS.map((k,i)=>kv('0'+(i+1),esc(MODULES[k].name))).join('')+'</div><div class="btnrow">'+btn('試験室に入る','exam-start',true,'','btn-wide')+'</div>'
      :'<div class="grid modlist">'+KEYS.map(k=>'<button class="rowbtn" data-action="train" data-kind="'+k+'">'+IC.mission+'<span><b>'+MODULES[k].name+'</b></span><span class="arr" aria-hidden="true">→</span></button>').join('')+'</div>')+'</div></section>';
 }
-function newRound(kind){let data,f;for(let i=0;i<12;i++){data=MODULES[kind].create();f=JSON.stringify(data.boards);if(f!==lastFinger[kind])break}lastFinger[kind]=f;return{id:uid(),kind,...data}}
-function launch(kind,retry=false,prepared=null){state.kind=kind;state.retry=retry;state.review=false;state.answers=[];state.draft=null;state.index=0;state.interrupt=false;state.result=null;if(prepared)state.round=prepared;else if(!retry)state.round=newRound(kind);setPage('brief');bgmPlay()}
+function launch(kind,retry=false,prepared=null){
+  const round=prepared||drawMemory(kind,[state.round]);if(!round){noveltyAlert();return false}
+  state.kind=kind;state.retry=false;state.review=false;state.answers=[];state.draft=null;state.index=0;state.interrupt=false;state.result=null;state.round=round;
+  setPage('brief');bgmPlay();return true;
+}
+function startExam(){
+  const prepared=drawMemory(KEYS[0],[state.round]);if(!prepared){noveltyAlert();return false}
+  state.exam={id:uid(),step:0,duration:state.duration,rounds:[]};
+  return launch(KEYS[0],false,prepared);
+}
 const modeLabel=()=>(state.stageId?'任務遂行中':state.exam?'配属審査 '+(state.exam.step+1)+' / '+KEYS.length:'自由訓練')+(state.retry?'・復習':'');
 const memTitle=()=>nb(MODULES[state.kind].name)+nb('・'+LEVELS[state.duration]);
 const emptyBoard=()=>'<div class="board" aria-hidden="true">'+POS.map(()=>'<div class="cell emptycell"></div>').join('')+'</div>';
 function brief(){
   const d=state.duration;
-  const body=(state.interrupt?'<div class="notice" role="alert">画面が切り替わったため、提示を中止しました。再開は同じ問題の復習として扱われ、ベスト・クリアには反映されません。</div>':'')+'<div class="filebox"><div class="doc" id="fileDoc">機密</div><h2>ファイルが届いています</h2><p class="sub">'+nb('開くと観察開始。')+nb(d+'秒で盤面は消えます。')+'</p>'+btn('ファイルを開く','observe',true,'id="phOpen"')+'<div class="btnrow center">'+(state.interrupt?btn('新しい問題で最初から','restart-new'):'')+btn(bgmPlaying?'BGMを止める':'BGMを再生する','bgm-toggle')+'</div></div>';
+  const body=(state.interrupt?'<div class="notice" role="alert">画面が切り替わったため、観察を中止しました。新しい問題で最初から挑戦できます。</div>':'')+'<div class="filebox"><div class="doc" id="fileDoc">機密</div><h2>ファイルが届いています</h2><p class="sub">'+nb('開くと観察開始。')+nb(d+'秒で盤面は消えます。')+'</p>'+(state.interrupt?btn('新しい問題で最初から','restart-new',true):btn('ファイルを開く','observe',true,'id="phOpen"'))+'<div class="btnrow center">'+btn(bgmPlaying?'BGMを止める':'BGMを再生する','bgm-toggle')+'</div></div>';
   return playScreen({back:'leave',eyebrow:modeLabel(),title:memTitle(),flow:FLOW_OBSERVE,step:0,desk:'<figure class="deskfig"><img src="assets/desk-files.jpg" alt="夜の机に置かれた、封蝋で閉じられたファイルと封筒" width="1400" height="933" decoding="async"><figcaption>FILE 01 — 取扱注意</figcaption></figure>',body});
 }
 function prop(o){let k=o.id, a=iconImg(k);if(k==='key'&&o.color)a+=iconImg(o.color);const val=o.digits?`<span class="digits">${esc(o.digits)}</span>`:'';return `<div class="prop ${k==='key'&&o.color?'keytag':''} ${k==='watch'?'watch':''} ${COLORS.includes(k)?'tag':''}" role="img" aria-label="${esc(N[k]+(o.color?' '+N[o.color]:'')+(o.digits?' '+o.digits:''))}">${a}${val}</div>`}
@@ -623,12 +655,12 @@ function stage(){
 function isVisibleStage(){return state.page==='stage'&&['loading','countdown','show','gap'].includes(state.phase)}
 function interrupt(){if(!isVisibleStage())return;clearTimers();state.retry=true;state.interrupt=true;state.page='brief';state.phase=null;render();}
 function openFile(b){
-  if(state.page!=='brief')return;sealUI=null;playOpen();
+  if(state.page!=='brief'||state.interrupt||!state.round)return;sealUI=null;playOpen();
   const doc=document.getElementById('fileDoc');
   if(REDUCE()||!doc){observe();return}
   b.disabled=true;doc.classList.add('opening');schedule(()=>{if(state.page==='brief')observe()},mt('--m-open'));
 }
-async function observe(){if(state.page!=='brief')return;clearTimers();state.page='stage';state.phase='loading';state.boardIndex=0;state.sealed=false;state.answers=[];state.index=0;state.draft=null;render();window.scrollTo(0,0);let t=token;try{await ready}catch(e){if(t===token){state.page='brief';state.phase=null;render();$('main').insertAdjacentHTML('afterbegin','<div class="notice">素材を読み込めませんでした。再度開始してください。</div>')}return}if(t!==token)return;if(document.hidden){interrupt();return}state.phase='countdown';render();const start=performance.now();const tick=()=>{if(t!==token)return;if(document.hidden){interrupt();return}const remain=3000-(performance.now()-start);if(remain<=0){showBoard(0,t);return}const el=$('#count');if(el)el.textContent=Math.ceil(remain/1000);raf=requestAnimationFrame(tick)};schedule(()=>showBoard(0,t),3000,t);raf=requestAnimationFrame(tick)}
+async function observe(){if(state.page!=='brief'||state.interrupt||!state.round)return;clearTimers();state.page='stage';state.phase='loading';state.boardIndex=0;state.sealed=false;state.answers=[];state.index=0;state.draft=null;render();window.scrollTo(0,0);let t=token;try{await ready}catch(e){if(t===token){state.page='brief';state.phase=null;render();$('main').insertAdjacentHTML('afterbegin','<div class="notice">素材を読み込めませんでした。再度開始してください。</div>')}return}if(t!==token)return;if(document.hidden){interrupt();return}state.phase='countdown';render();const start=performance.now();const tick=()=>{if(t!==token)return;if(document.hidden){interrupt();return}const remain=3000-(performance.now()-start);if(remain<=0){showBoard(0,t);return}const el=$('#count');if(el)el.textContent=Math.ceil(remain/1000);raf=requestAnimationFrame(tick)};schedule(()=>showBoard(0,t),3000,t);raf=requestAnimationFrame(tick)}
 function showBoard(i,t){if(t!==token||state.page!=='stage'||(i===0&&state.phase!=='countdown')||(i===1&&state.phase!=='gap'))return;cancelAnimationFrame(raf);if(document.hidden){interrupt();return}state.phase='show';state.boardIndex=i;stageSeen();render();let started=false;const expire=()=>{if(t!==token||state.phase!=='show'||state.boardIndex!==i)return;cancelAnimationFrame(raf);deadline=0;if(i+1<state.round.boards.length){state.phase='gap';state.boardIndex=i+1;render();schedule(()=>showBoard(i+1,t),1100,t)}else{state.phase=null;state.page='question';state.index=0;state.draft=null;render();window.scrollTo(0,0)}};const frame=()=>{if(t!==token||state.phase!=='show'||state.boardIndex!==i)return;if(document.hidden){interrupt();return}const now=performance.now();if(!started){started=true;deadline=now+state.duration*1000;schedule(expire,state.duration*1000,t)}const remaining=deadline-now;if(remaining<=0){expire();return}const bar=$('#timer-fill'),txt=$('#time-label');if(bar)bar.style.transform=`scaleX(${Math.max(0,remaining/(state.duration*1000))})`;if(txt)txt.textContent=(remaining/1000).toFixed(1);raf=requestAnimationFrame(frame)};raf=requestAnimationFrame(frame)}
 const fmtAns=(v)=>Array.isArray(v)?v.join('・'):v===''||v===null||v===undefined?'未回答':String(v);
 /* 封印: 時間切れの瞬間に盤面は描かない(提示の秒数は今までの仕組みのまま)。空の紙だけが消えてから封印面を出す */
@@ -656,28 +688,35 @@ function updateExamStats(r){const a=store.examStats[r.duration]||{best:null,last
 function persist(){write(STORE,store)}
 function finishRound(){const mod=MODULES[state.kind],details=state.round.questions.map((q,i)=>({label:q.label,text:q.text,correct:fmtAns(q.answer),given:fmtAns(state.answers[i]),ok:(mod.grade||grade)(q,state.answers[i])}));const score=details.filter(d=>d.ok).length,total=details.length,pct=Math.round(score*100/total);const r={id:uid(),roundId:state.round.id,kind:state.kind,duration:state.duration,retry:state.retry,score,total,pct,at:Date.now(),details};if(state.stageId)r.stageId=state.stageId;store.records.push(r);updateStats(r);recordStage(r);if(store.records.length>500)store.records.splice(0,store.records.length-500);if(state.exam&&!state.retry&&!state.exam.rounds[state.exam.step])state.exam.rounds[state.exam.step]={...r,round:state.round};persist();state.result=r;state.review=false;setPage('result')}
 function examiner(r){if(r.pct===100)return'全項目の報告が一致している。観察精度は申し分ない。次の任務でもこの精度を維持せよ。';const weak=r.details.filter(x=>!x.ok).map(x=>x.label).join('、');return r.pct>=70?`基本的な観察力は十分だ。見落とした項目（${weak}）を確認し、次の任務で精度を上げよ。`:`報告の精度が基準を下回った。${weak}を重点的に再確認せよ。時間を長めに設定して基礎から訓練すること。`}
-const verdictOf=(retry,pct)=>retry?{t:'復習',c:'review'}:pct===100?{t:'合格',c:'pass'}:{t:'要再訓練',c:'again'};
+function outcomeHTML(score,total,review){
+  const pass=total>0&&score===total;
+  const icon=pass?'<circle cx="20" cy="20" r="16"/><path d="m13 20 5 5 9-10"/>':'<rect x="4" y="4" width="32" height="32" rx="5"/><path d="m15 15 10 10m0-10L15 25"/>';
+  return '<div class="outcome '+(pass?'pass':'fail')+'" role="status">'+
+    '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+icon+'</svg>'+
+    '<strong>'+(pass?'合格':'失敗')+'</strong><span>'+score+' / '+total+' 問正解</span>'+
+    (review?'<span class="outcome-review">復習・クリアには反映なし</span>':'')+'</div>';
+}
 function stampView(){
-  const r=state.result,v=verdictOf(r.retry,r.pct);if(stampBuzzFor!==r){stampBuzzFor=r;playStamp();buzz()}
+  const r=state.result;if(stampBuzzFor!==r){stampBuzzFor=r;playStamp();buzz()}
   const again=state.stageId?btn('再挑戦（新しい問題）','event-start',false,'data-event="memory" data-stage="'+esc(state.stageId)+'"'):!state.exam?btn('再挑戦（新しい問題）','next'):'';
-  return playScreen({back:'leave',eyebrow:modeLabel(),title:memTitle(),flow:FLOW_OBSERVE,step:4,still:true,body:'<div class="filebox">'+stampHTML(v.t,r.details.every(d=>d.given==='未回答')?'未回答で提出':'審査済み')+'<div class="btnrow center">'+btn('審査票を開く','dossier',true)+again+'</div></div>'});
+  return playScreen({back:'leave',eyebrow:modeLabel(),title:memTitle(),flow:FLOW_OBSERVE,step:4,still:true,body:'<div class="filebox">'+outcomeHTML(r.score,r.total,r.retry)+'<div class="btnrow center">'+btn('審査票を開く','dossier',true)+again+'</div></div>'});
 }
 function nextAction(r){
   const exam=state.exam,id=state.stageId;
-  if(id){const rec=stageRecord(id),nx=nextStage(id),go=!r.retry&&rec.cleared&&nx;return btn(go?'次のステージへ':'次に解く新しい問題へ（同条件・新問）','event-start',true,'data-event="memory" data-stage="'+esc(go?nx.id:id)+'"','btn-wide')}
+  if(id){const nx=nextStage(id),go=!r.retry&&r.total>0&&r.score===r.total&&nx;return btn(go?'次のステージへ':'再挑戦（新しい問題）','event-start',true,'data-event="memory" data-stage="'+esc(go?nx.id:id)+'"','btn-wide')}
   if(exam){const first=!exam.rounds[exam.step],last=exam.step===KEYS.length-1;return btn(first?'新しい問題でこの種目を再開':last?'総合審査へ':'次の種目へ','next',true,'','btn-wide')}
-  return btn('次に解く新しい問題へ（同条件・新問）','next',true,'','btn-wide');
+  return btn('再挑戦（新しい問題）','next',true,'','btn-wide');
 }
 function result(){
-  const r=state.result,id=state.stageId,v=verdictOf(r.retry,r.pct),bad=r.details.filter(d=>!d.ok);
-  return dossier({stamp:stampHTML(v.t,r.score+' / '+r.total+' 正解'),title:nb(esc(MODULES[r.kind].name))+nb('・'+LEVELS[r.duration])+nb('（観察 '+r.duration+'秒）'),sub:r.retry?'':'初見の記録です。',
+  const r=state.result,id=state.stageId,bad=r.details.filter(d=>!d.ok);
+  return dossier({stamp:outcomeHTML(r.score,r.total,r.retry),title:nb(esc(MODULES[r.kind].name))+nb('・'+LEVELS[r.duration])+nb('（観察 '+r.duration+'秒）'),sub:r.retry?'':'初見の記録です。',
     items:r.details.map(d=>kv(esc(d.label),d.ok?'正解':d.given==='未回答'?'未回答':'不正解')).join('')+kv('審査官','<span class="redact" role="img" aria-label="伏せられています">■■■■</span>'),
     extra:state.review?'<div class="sec review" id="review"><div class="card paper">'+state.round.boards.map((b,i)=>'<h3>証拠盤面 '+(i+1)+'</h3>'+board(b,true)).join('')+'</div></div>':'',
     trip:bad.length?bad.map(d=>kv(esc(d.label),d.given==='未回答'?'未回答で進んだ':'「'+esc(d.correct)+'」ではなく「'+esc(d.given)+'」と報告')).join(''):'<p class="sub">つまずきなし。全項目が一致。</p>',
     advice:esc(examiner(r)),
     notice:!storageOK?'<div class="notice">端末への成績保存が利用できません。このセッション中のみ保持します。</div>':'',
     next:nextAction(r),
-    buttons:btn('この問題を復習する','retry')+btn(state.review?'証拠盤面を閉じる':'証拠盤面を見返す','review')+(id?btn('任務一覧へ戻る','mission',false,'data-event="memory"','btn-quiet'):btn('司令室へ','home',false,'','btn-quiet'))});
+    buttons:btn(state.review?'証拠盤面を閉じる':'証拠盤面を見返す','review')+(id?btn('任務一覧へ戻る','mission',false,'data-event="memory"','btn-quiet'):btn('司令室へ','home',false,'','btn-quiet'))});
 }
 function records(){
   const t=totals(),panels=EVENTS.map(e=>{const p=e.panel();return p?'<section class="recsec" aria-label="'+esc(e.name)+'の記録"><h2>'+esc(e.name)+'任務</h2>'+p+'</section>':''}),any=panels.some(Boolean);
@@ -734,9 +773,8 @@ function render(){
 }
 function leave(){if(['brief','stage','question','result'].includes(state.page)&&!confirm('現在の訓練を終了してメニューに戻りますか？'))return;const dest=state.stageId?'stages':'home';exitCampaign();setPage(dest)}
 app.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const a=b.dataset.action;switch(a){
- case 'event-start':{const ev=evOf(b.dataset.event);if(!ev)break;const before=state.page;exitCampaign();state.missionId=ev.id;ev.start(b.dataset.stage);if(state.page!==before)markLast(ev.id);break}
+ case 'event-start':{const ev=evOf(b.dataset.event);if(!ev)break;if(ev.start(b.dataset.stage)){if(ev.id==='weekday')exitCampaign();state.missionId=ev.id;markLast(ev.id)}break}
  case 'enter':{const ev=evOf(b.dataset.event);exitCampaign();if(ev)state.missionId=ev.id;setPage(b.dataset.page);break}
- case 'wd-retry':if(state.page==='weekday-result'){toast('復習を開始します');wdGo(wd.level,true)}break;
  case 'wd-answer':wdAnswer(+b.dataset.value);break;
  case 'wd-leave':if(confirm('現在の訓練を終了しますか？'))setPage('stages');break;
  case 'mission':{const id=b.dataset.event||state.missionId||'memory';exitCampaign();state.missionId=id;setPage('stages');if(b.dataset.event&&id!==EVENTS[0].id)document.getElementById('ev-'+id)?.scrollIntoView({block:'start'});break}
@@ -748,15 +786,14 @@ app.addEventListener('click',e=>{const b=e.target.closest('button[data-action]')
  case 'records':exitCampaign();setPage('records');break;
  case 'duration':if(!DURATIONS.includes(+b.dataset.value))break;state.duration=+b.dataset.value;prefs.duration=state.duration;write(PREF,prefs);render();break;
  case 'train':state.exam=null;launch(b.dataset.kind);break;
- case 'exam-start':state.exam={id:uid(),step:0,duration:state.duration,rounds:[]};launch(KEYS[0]);break;
+ case 'exam-start':startExam();break;
  case 'observe':openFile(b);break;
  case 'restart-new':if(state.stageId)startStage(state.stageId);else launch(state.kind);break;
  case 'choose':{if(state.page!=='question')return;let q=state.round.questions[state.index];if(q.type==='multi'){let d=Array.isArray(state.draft)?[...state.draft]:[];let i=d.indexOf(b.dataset.value);if(i>=0)d.splice(i,1);else if(d.length<q.count)d.push(b.dataset.value);state.draft=d}else state.draft=b.dataset.value;render();break}
  case 'answer':answer();break;
  case 'skip':answer(true);break;
  case 'review':state.review=!state.review;render();if(state.review)$('#review')?.scrollIntoView({block:'nearest'});break;
- case 'retry':state.stageNewlyCleared=false;toast('復習を開始します');launch(state.kind,true);break;
- case 'next':if(state.stageId)break;if(state.exam){if(!state.exam.rounds[state.exam.step]){launch(state.kind);break}if(state.exam.step===KEYS.length-1)finalizeExam();else{state.exam.step++;launch(KEYS[state.exam.step])}}else launch(state.kind);break;
+ case 'next':if(state.stageId)break;if(state.exam){if(!state.exam.rounds[state.exam.step]){launch(state.kind);break}if(state.exam.step===KEYS.length-1)finalizeExam();else{const step=state.exam.step+1,prepared=drawMemory(KEYS[step],[state.round]);if(!prepared){noveltyAlert();break}state.exam.step=step;launch(KEYS[step],false,prepared)}}else launch(state.kind);break;
  case 'brief-open':openBrief(b);break;
  case 'brief-close':closeBrief(b);break;
  case 'dossier':if(state.page==='result'&&state.result)dossierFor=state.result;else if(state.page==='weekday-result'&&wd)dossierFor=wd;else break;render();window.scrollTo(0,0);break;

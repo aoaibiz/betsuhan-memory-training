@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+
+const require=createRequire(import.meta.url);
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const server=createServer(async(req,res)=>{
+  try {
+    const path=new URL(req.url,'http://localhost').pathname;
+    if(path!=='/'&&!/^\/assets\/[a-z0-9_.-]+$/i.test(path)){res.writeHead(404).end();return}
+    const file=path==='/'?'index.html':path.slice(1);
+    const type={html:'text/html; charset=utf-8',jpg:'image/jpeg',svg:'image/svg+xml',mp3:'audio/mpeg',png:'image/png',webp:'image/webp'}[file.split('.').at(-1)]||'application/octet-stream';
+    res.writeHead(200,{'Content-Type':type}).end(await readFile(new URL('../'+file,import.meta.url)));
+  } catch { if(!res.headersSent)res.writeHead(404);res.end(); }
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+let browser;
+try {
+  const base='http://127.0.0.1:'+server.address().port;
+  browser=await chromium.launch({headless:true,...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{})});
+  const action=(page,a)=>page.locator('button[data-action="'+a+'"]');
+  const root=page=>page.locator('main');
+  const report=page=>action(page,'dossier').click();
+  const expectOutcome=async(page,word)=>{
+    const result=await root(page).innerText();
+    assert.ok(result.includes(word),result.slice(0,500));
+    assert.ok(!(word==='失敗'&&result.includes('合格')),'Failed result shows a passing verdict');
+  };
+  const bounds=async(page)=>{
+    const {horizontal,warning}=await page.evaluate(()=>({horizontal:document.documentElement.scrollWidth>innerWidth,warning:[...document.querySelectorAll('main button')].filter(b=>b.textContent.includes('再挑戦')&&b.getBoundingClientRect().height<44).length}));
+    assert.equal(horizontal,false,'horizontal overflow');assert.equal(warning,0,'small retry control');
+  };
+  const start=async(page,event,id)=>{
+    await page.locator('button[data-action="mission"]:visible').first().click();
+    await page.locator('button[data-action="brief-open"][data-event="'+event+'"][data-stage="'+id+'"]').click();
+    await page.locator('button[data-action="event-start"][data-event="'+event+'"][data-stage="'+id+'"]').click();
+  };
+  const memoryBoard=async page=>{
+    await action(page,'observe').click();
+    await page.locator('#count').waitFor();
+    await page.clock.runFor(3550);
+    const props=page.locator('[data-board=live] .prop');
+    await props.first().waitFor();
+    return await props.evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')).join('|'));
+  };
+  const failMemory=async page=>{
+    await page.clock.runFor(21100);
+    await page.locator('#phSeal').click();
+    while(await action(page,'skip').count())await action(page,'skip').click();
+    await expectOutcome(page,'失敗');
+  };
+  const passMemory=async(page,fingerprint)=>{
+    const seen=fingerprint.split('|');
+    const key=seen.find(v=>v.startsWith('鍵 ')).split(' ')[1];
+    const note=seen.find(v=>v.startsWith('付箋 ')).split(' ')[1];
+    const clock=seen.find(v=>v.startsWith('腕時計 ')).split(' ')[1].replace(':','');
+    const missing=['古い携帯','封筒','写真','手帳'].find(v=>!seen.includes(v));
+    await page.clock.runFor(21100);
+    await page.locator('#phSeal').click();
+    for(const [i,value] of [key,note,clock,missing].entries()){
+      if(i===1||i===2)await page.locator('#answer').fill(value);
+      else await action(page,'choose').filter({hasText:value}).click();
+      await action(page,'answer').click();
+    }
+    await expectOutcome(page,'合格');
+  };
+  const weekday=async(page,pass)=>{
+    const dates=[];
+    for(let i=0;i<5;i++){
+      const value=await page.locator('.wd-date').innerText();
+      const [y,m,d]=value.match(/\d+/g).map(Number);
+      dates.push(value);
+      const weekday=new Date(Date.UTC(y,m-1,d)).getUTCDay();
+      await page.locator('button[data-action="wd-answer"][data-value="'+(pass||i>0?weekday:(weekday+1)%7)+'"]').click();
+    }
+    return dates;
+  };
+  for(const width of [320,390,430,1280]){
+    const page=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});
+    const errors=[];page.on('pageerror',err=>errors.push(err.message));
+    await page.clock.install();
+    await page.goto(base);
+    await start(page,'memory','memory-instant-20');
+    const board1=await memoryBoard(page);
+    await failMemory(page);
+    await bounds(page);
+    await report(page);
+    await expectOutcome(page,'失敗');
+    assert.equal(await page.getByRole('button',{name:'この問題を復習する'}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'次のステージへ',exact:true}).count(),0);
+    await page.getByRole('button',{name:'証拠盤面を見返す'}).click();
+    assert.equal(await page.locator('[data-board=review]').count(),1);
+    await page.getByRole('button',{name:'再挑戦（新しい問題）'}).click();
+    const board2=await memoryBoard(page);
+    assert.notEqual(board2,board1);
+    await page.evaluate(()=>dispatchEvent(new Event('blur')));
+    assert.equal(await action(page,'observe').count(),0);
+    assert.equal(await page.locator('[data-board=live]').count(),0);
+    await action(page,'restart-new').click();
+    const board3=await memoryBoard(page);
+    assert.notEqual(board3,board1);assert.notEqual(board3,board2);
+    await page.reload();
+    await start(page,'memory','memory-instant-20');
+    const board4=await memoryBoard(page);
+    assert.ok(![board1,board2,board3].includes(board4));
+    await passMemory(page,board4);
+    await report(page);await expectOutcome(page,'合格');await bounds(page);
+    assert.equal(await page.getByRole('button',{name:'次のステージへ',exact:true}).count(),1);
+    await page.reload();
+    await start(page,'weekday','0');
+    const fails=await weekday(page,false);
+    await expectOutcome(page,'失敗');await report(page);await expectOutcome(page,'失敗');await bounds(page);
+    assert.equal(await page.getByRole('button',{name:'この問題を復習する'}).count(),0);
+    await page.getByRole('button',{name:'再挑戦（新しい問題）'}).click();
+    const passes=await weekday(page,true);
+    assert.equal(new Set([...fails,...passes]).size,10,'Previous dates reappeared');
+    await expectOutcome(page,'合格');await report(page);await expectOutcome(page,'合格');await bounds(page);
+    assert.equal(await page.getByRole('button',{name:'次のステージへ',exact:true}).count(),1);
+    await page.reload();await start(page,'weekday','0');
+    const reloaded=await weekday(page,false);
+    assert.equal(new Set([...fails,...passes,...reloaded]).size,15,'Weekday dates repeated across reload');
+    assert.deepEqual(errors,[]);
+    console.log(width+': pass/fail, memory fresh retry and interruption/reload, weekday fresh dates, layout and JS');
+    await page.close();
+  }
+} finally {await browser?.close();server.close();}
