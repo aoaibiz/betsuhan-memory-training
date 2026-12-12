@@ -165,9 +165,32 @@ try{
             await page.getByRole('button',{name:'閉じる',exact:true}).click();
           }
         }
+        for(const id of ['reception','radio','mental']){
+          for(const score of [4,5]){
+            await page.evaluate(({id,score})=>{
+              const cfg=FIELD_CONFIGS.find(c=>c.id===id);
+              const pack=window.BetsuhanMissionContent[cfg.generator](1);
+              const answers=pack.questions.map((q,i)=>i<score?String(q.answer):'未回答');
+              fieldRound={cfg,level:0,pack,phase:'report',score,saved:true,answers};
+              setPage('field-result');
+            },{id,score});
+            const label=engine+'/'+width+'/'+id+'/'+score;
+            assert.doesNotMatch(await page.locator('main').innerText(),/\b(?:undefined|null|NaN)\b/,label);
+            assert.equal(await page.getByRole('heading',{name:'つまずいた箇所',exact:true}).count(),0,label);
+            assert.equal(await page.getByRole('heading',{name:'全問の見直し',exact:true}).count(),1,label);
+            assert.equal(await page.locator('main .iq-explain').count(),5,label);
+            const next=page.getByRole('button',{name:score===5?'次のステージへ':'再挑戦（新しい問題）',exact:true});
+            assert.equal(await next.getAttribute('data-stage'),score===5?'1':'0',label);
+          }
+        }
+        for(const scene of ['memory-review','weekday-review','iq-review']){
+          await display(page,scene);
+          assert.equal(await page.getByRole('heading',{name:'つまずいた箇所',exact:true}).count(),1,scene);
+          assert.doesNotMatch(await page.locator('main').innerText(),/\b(?:undefined|null|NaN)\b/,scene);
+        }
         assert.deepEqual(errors,[]);
         checks.push(`${engine}/${width}`);
-        console.log(checks.at(-1)+': all six questions and reviews, exact amounts/ranges, long options, shell, records, settings');
+        console.log(checks.at(-1)+': all six questions and reviews, result text and progression, exact amounts/ranges, long options, shell, records, settings');
         await page.close();
       }
     }finally{await browser.close()}
