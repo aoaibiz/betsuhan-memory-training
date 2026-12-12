@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3eee1"><meta name="robots" content="noindex,nofollow,noarchive"><title>別班配属テスト｜司令室</title><meta name="app-revision" content="stage-color-20261212"><style>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3eee1"><meta name="robots" content="noindex,nofollow,noarchive"><title>別班配属テスト｜司令室</title><meta name="app-revision" content="review-ai-20261212"><style>
 :root{
   --washi:#f3eee1; --washi-card:#faf7ec; --sand:#e7ddc6; --sand-dk:#d8ccab;
   --sumi:#201a13; --sumi-2:#4a4234;
@@ -358,6 +358,18 @@ select{min-height:48px;border-radius:var(--r-input);background:var(--washi-card)
 .stage:disabled .no{border-color:#9e9280;}
 .stage:focus-visible{outline:3px solid #714b20;outline-offset:3px;}
 @media(max-width:360px){.stage{gap:8px;padding-inline:12px;}.stage .no{width:31px;height:31px;}}
+
+.ai-review-trigger{min-height:44px;margin:6px 0 11px;padding:7px 12px;border:1px solid #b6a686;border-radius:8px;background:#faf4e4;color:#5b3d22;font-size:13px;font-weight:750;cursor:pointer}
+.ai-review-dialog{width:min(440px,calc(100% - 26px));max-height:min(82dvh,660px);overflow:auto;padding:clamp(16px,4vw,24px);box-sizing:border-box;border:1px solid #b5a17d;border-radius:14px;background:#fbf7ee;color:#2c271e;}
+.ai-review-dialog::backdrop{background:#221b16aa}
+.ai-review-dialog h2{margin:0 0 12px}
+.ai-review-question{font-size:14px;padding:10px 12px;background:#eee4d1;border-radius:7px;overflow-wrap:anywhere}
+.ai-review-info,.ai-review-feedback{font-size:12px;color:#62543e;line-height:1.6;margin:8px 0;}
+.ai-review-options{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 7px;}
+.ai-review-target{flex:1 1 118px;display:grid;place-items:center;min-height:46px;padding:7px;text-align:center;text-decoration:none;font-size:14px;font-weight:800;background:#27394b;color:#fff;border:1px solid #27394b;border-radius:8px;cursor:pointer}
+button.ai-review-target{background:#f7ecd6;color:#58401f;border-color:#ad9366;}
+.ai-review-close{display:block;min-height:44px;margin-left:auto;padding:4px 10px;border:0;background:none;color:#62543e;text-decoration:underline;cursor:pointer;}
+.ai-review-dialog :focus-visible,.ai-review-trigger:focus-visible{outline:3px solid #765324;outline-offset:2px;}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
@@ -645,6 +657,9 @@ function playScreen(o){return '<section class="screen play" aria-labelledby="h-p
 const stampHTML=(t,s)=>'<div class="stamp" role="img" aria-label="判定：'+t+'"><div><b>'+t+'</b><span>'+s+'</span></div></div>';
 function dossier(o){return '<section class="screen" aria-labelledby="h-dos"><p class="eyebrow top">審査票</p><h1 id="h-dos" class="mincho h1">判定ドシエ</h1><div class="card paper top"><div class="verdict">'+o.stamp+'<div class="verdict-body"><h2>'+o.title+'</h2>'+(o.sub?'<p class="sub">'+o.sub+'</p>':'')+'<div class="items">'+o.items+'</div></div></div></div>'+(o.extra||'')+'<div class="sec"><h2>つまずいた箇所</h2><div class="card paper">'+o.trip+(o.advice?'<p class="note">'+o.advice+'</p>':'')+'</div></div>'+(o.notice||'')+'<div class="sec">'+o.next+'<div class="btnrow center">'+o.buttons+'</div></div>'+(o.after||'')+'</section>'}
 
+const aiReviewButton=(mission,question,given,correct,evidence='')=>'<button class="ai-review-trigger" type="button" data-ai-review="'+esc(JSON.stringify({mission,question,given,correct,evidence}))+'">AIに解説を聞く <span aria-hidden="true">↗</span></button>';
+const memoryEvidence=boards=>boards?.map((b,i)=>'盤面 '+(i+1)+'：'+b.map((o,j)=>POS[j]+'＝'+[N[o.id],N[o.color],o.digits].filter(Boolean).join(' ')).join('、')).join('\n')||'';
+
 /* FILE 02: 曜日当ての画面(出題・採点は wdGo・wdAnswer のまま) */
 function wdTitle(){return nb('曜日当て')+nb('・'+WD_LEVELS[wd.level].name.split('：')[0])}
 function wdPlay(){
@@ -667,7 +682,7 @@ function wdResult(){
   }).join('');
   const bad=wd.dates.map((x,i)=>({x,c:wdCalc(x),a:wd.answers[i]})).filter(o=>o.a!==o.c.answer);
   return dossier({stamp:outcomeHTML(wd.score,wd.dates.length,wd.retry),title:nb('曜日当て')+nb('・'+lv)+nb('（'+topic+'）'),sub:wd.retry?'':'初見の記録です。',items,
-    trip:bad.length?bad.map(o=>kv(wdLabel(o.x),'「'+WD_NAMES[o.c.answer]+'」ではなく「'+WD_NAMES[o.a]+'」と報告')).join(''):'<p class="sub">つまずきなし。全問一致。</p>',
+    trip:bad.length?bad.map(o=>kv(wdLabel(o.x),'「'+WD_NAMES[o.c.answer]+'」ではなく「'+WD_NAMES[o.a]+'」と報告')+aiReviewButton('曜日当て・'+lv,wdLabel(o.x)+'は何曜日？',WD_NAMES[o.a],WD_NAMES[o.c.answer],'月コード '+o.c.code+'、世紀補正 '+o.c.century+'、補正 '+(o.c.adjust?'−1':'なし')+'、7で割った余り '+o.c.answer)).join(''):'<p class="sub">つまずきなし。全問一致。</p>',
     notice:wd.saved?'':'<p class="notice">端末に成績を保存できませんでした。</p>',
     next:btn(goNext?'次のステージへ':'再挑戦（新しい問題）','event-start',true,'data-event="weekday" data-stage="'+t+'"','btn-wide'),
     buttons:btn('難易度選択へ','mission',false,'data-event="weekday"','btn-quiet'),
@@ -686,7 +701,7 @@ function iqPlay(){
 }
 function iqResult(){
   const lv=IQ_LEVELS[iq.level],next=iq.level+1,go=iq.score===IQ_N&&IQ_LEVELS[next];
-  const answers=iq.questions.map((q,i)=>'<div class="iq-explain">'+kv('問 '+(i+1),q.answer===iq.answers[i]?'正解':'不正解')+'<p class="wd-math">'+esc(q.prompt)+'<br>正解：'+esc(q.answer)+' ／ あなたの回答：'+esc(iq.answers[i])+'<br>'+esc(q.why)+'</p></div>').join('');
+  const answers=iq.questions.map((q,i)=>'<div class="iq-explain">'+kv('問 '+(i+1),q.answer===iq.answers[i]?'正解':'不正解')+'<p class="wd-math">'+esc(q.prompt)+'<br>正解：'+esc(q.answer)+' ／ あなたの回答：'+esc(iq.answers[i])+'<br>'+esc(q.why)+'</p>'+(q.answer===iq.answers[i]?'':aiReviewButton('IQチャレンジ・'+lv.name,q.prompt,iq.answers[i],q.answer,q.why))+'</div>').join('');
   return dossier({stamp:outcomeHTML(iq.score,IQ_N,false),title:'IQチャレンジ・'+lv.name,sub:'これは推理力の練習です。正式なIQ値は測定しません。',items:kv('今回の分野',esc(lv.topic)),after:'<div class="sec"><h2>全問の解き方</h2><div class="card paper">'+answers+'</div></div>',trip:iq.score===IQ_N?'<p class="sub">全問正解。</p>':kv('見直す問題',iq.questions.map((q,i)=>q.answer===iq.answers[i]?'':String(i+1)).filter(Boolean).join('、')),
     notice:iq.saved?'':'<p class="notice">端末に成績を保存できませんでした。</p>',
     next:btn(go?'次のステージへ':'再挑戦（新しい問題）','event-start',true,'data-event="iq" data-stage="'+(go?next:iq.level)+'"','btn-wide'),
@@ -910,7 +925,7 @@ function result(){
   return dossier({stamp:outcomeHTML(r.score,r.total,r.retry),title:nb(esc(MODULES[r.kind].name))+nb('・'+LEVELS[r.duration])+nb('（観察 '+r.duration+'秒）'),sub:r.retry?'':'初見の記録です。',
     items:r.details.map(d=>kv(esc(d.label),d.ok?'正解':d.given==='未回答'?'未回答':'不正解')).join('')+kv('審査官','<span class="redact" role="img" aria-label="伏せられています">■■■■</span>'),
     extra:state.review?'<div class="sec review" id="review"><div class="card paper">'+state.round.boards.map((b,i)=>'<h3>証拠盤面 '+(i+1)+'</h3>'+board(b,true)).join('')+'</div></div>':'',
-    trip:bad.length?bad.map(d=>kv(esc(d.label),d.given==='未回答'?'未回答で進んだ':'「'+esc(d.correct)+'」ではなく「'+esc(d.given)+'」と報告')).join(''):'<p class="sub">つまずきなし。全項目が一致。</p>',
+    trip:bad.length?bad.map(d=>kv(esc(d.label),d.given==='未回答'?'未回答で進んだ':'「'+esc(d.correct)+'」ではなく「'+esc(d.given)+'」と報告')+aiReviewButton(MODULES[r.kind].name,d.text,d.given,d.correct,memoryEvidence(state.round?.boards))).join(''):'<p class="sub">つまずきなし。全項目が一致。</p>',
     advice:esc(examiner(r)),
     notice:!storageOK?'<div class="notice">端末への成績保存が利用できません。このセッション中のみ保持します。</div>':'',
     next:nextAction(r),
@@ -1007,4 +1022,6 @@ app.addEventListener('change',e=>{if(e.target.id==='bgm-volume'){const v=+e.targ
 app.addEventListener('keydown',e=>{if(e.target.id==='answer'&&e.key==='Enter'){e.preventDefault();answer()}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){bgmStop();interrupt()}});window.addEventListener('pagehide',()=>{bgmStop();interrupt()});window.addEventListener('blur',()=>{if(isVisibleStage())interrupt()});window.addEventListener('pageshow',e=>{if(e.persisted&&isVisibleStage())interrupt()});
 render();
-</script></body></html>
+</script>
+<script src="assets/ai-review.js" defer></script>
+</body></html>
