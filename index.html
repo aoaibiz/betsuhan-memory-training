@@ -392,10 +392,19 @@ let store=read(STORE,{records:[],exams:[]});if(!store||!Array.isArray(store.reco
 /* Mission-start BGM. One fixed, pre-generated audio asset; the app never generates music.
    The element is created lazily inside bgmPlay(), so logic-only environments never touch Audio. */
 const BGM_SRC='assets/bgm-mission-start.mp3',BGM_VOLUMES=[1,0.6,0.3];
-let bgmAudio=null,bgmPlaying=false;
+let bgmAudio=null,bgmPlaying=false,bgmAttempt=0;
 function bgmSync(){const t=document.querySelector('[data-action=bgm-toggle]');if(t)t.textContent=bgmPlaying?'BGMを止める':'BGMを再生する'}
-function bgmPlay(){try{if(!bgmAudio){bgmAudio=new Audio(BGM_SRC);bgmAudio.preload='auto';bgmAudio.addEventListener('ended',()=>{bgmPlaying=false;if(state.page==='brief')render()})}bgmAudio.volume=prefs.bgmVolume;bgmAudio.currentTime=0;bgmPlaying=true;bgmSync();const p=bgmAudio.play();if(p&&typeof p.catch==='function')p.catch(()=>{bgmPlaying=false;bgmSync()})}catch(e){bgmPlaying=false}}
-function bgmStop(){bgmPlaying=false;bgmSync();if(!bgmAudio)return;try{bgmAudio.pause();bgmAudio.currentTime=0}catch(e){}}
+function bgmPlay(){
+  const attempt=++bgmAttempt,failed=()=>{if(attempt===bgmAttempt){bgmPlaying=false;bgmSync()}};
+  try{
+    if(!bgmAudio){bgmAudio=new Audio(BGM_SRC);bgmAudio.preload='auto';bgmAudio.addEventListener('ended',()=>{if(bgmAudio.ended){bgmPlaying=false;bgmSync()}})}
+    bgmAudio.volume=prefs.bgmVolume;bgmAudio.currentTime=0;bgmPlaying=true;bgmSync();
+    const started=bgmAudio.play();if(started&&typeof started.catch==='function')started.catch(failed);
+  }catch(e){failed()}
+}
+function bgmStop(){++bgmAttempt;bgmPlaying=false;bgmSync();if(!bgmAudio)return;try{bgmAudio.pause();bgmAudio.currentTime=0}catch(e){}}
+/* Play only after accepting a new round, still inside the user's click. No timers or render-time playback. */
+function beginMission(page){setPage(page);bgmPlay()}
 
 const MISSIONS=[{id:'memory',name:'視覚記憶任務',en:'OPERATION / VISUAL INTELLIGENCE',description:'証拠を観察し、消えた情報を正確に報告せよ。',stages:DURATIONS.flatMap(d=>KEYS.map(k=>({id:'memory-'+k+'-'+d,kind:k,duration:d,title:MODULES[k].name}))) }];
 const STAGES=MISSIONS.flatMap(m=>m.stages), STAGE_KEY='betsuhan-v2-stage-progress';
@@ -496,7 +505,7 @@ function wdGo(i){
   let dates;try{dates=wdSet(i,recent.concat(wd?.dates??[]))}catch{noveltyAlert();return false}
   wdRecent=[...dates,...recent].slice(0,WD_NOVELTY_LIMIT);write(WD_NOVELTY_KEY,wdRecent);
   wd={level:i,dates,retry:false,answers:[],saved:true};
-  setPage('weekday-play');bgmPlay();wdFocus();return true;
+  beginMission('weekday-play');wdFocus();return true;
 }
 function wdFocus(){document.querySelector('[data-wd-focus]')?.focus({preventScroll:true})}
 function wdAnswer(value){
@@ -596,7 +605,7 @@ function iqGo(level){
   if(!write(IQ_HISTORY,[...used,...keys])){noveltyAlert();return false}
   keys.forEach(k=>iqSessionSeen.add(k));
   iq={level,questions,answers:[],score:0,saved:true};
-  setPage('iq-play');iqFocus();return true;
+  beginMission('iq-play');iqFocus();return true;
 }
 function iqFocus(){document.querySelector('[data-iq-focus]')?.focus({preventScroll:true})}
 function iqAnswer(value){
@@ -811,7 +820,7 @@ function menu(exam){
 function launch(kind,retry=false,prepared=null){
   const round=prepared||drawMemory(kind,[state.round]);if(!round){noveltyAlert();return false}
   state.kind=kind;state.retry=false;state.review=false;state.answers=[];state.draft=null;state.index=0;state.interrupt=false;state.result=null;state.round=round;
-  setPage('brief');bgmPlay();return true;
+  beginMission('brief');return true;
 }
 function startExam(){
   const prepared=drawMemory(KEYS[0],[state.round]);if(!prepared){noveltyAlert();return false}
@@ -837,7 +846,7 @@ function stage(){
   return playScreen({back:'leave',eyebrow:modeLabel(),title:memTitle(),flow:FLOW_OBSERVE,step:1,cls:'stagebox',body});
 }
 function isVisibleStage(){return state.page==='stage'&&['loading','countdown','show','gap'].includes(state.phase)}
-function interrupt(){if(!isVisibleStage())return;clearTimers();state.retry=true;state.interrupt=true;state.page='brief';state.phase=null;render();}
+function interrupt(){if(!isVisibleStage())return;bgmStop();clearTimers();state.retry=true;state.interrupt=true;state.page='brief';state.phase=null;render();}
 function openFile(b){
   if(state.page!=='brief'||state.interrupt||!state.round)return;sealUI=null;playOpen();
   const doc=document.getElementById('fileDoc');
