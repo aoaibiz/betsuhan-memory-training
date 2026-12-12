@@ -27,7 +27,11 @@ try{
     const page=await browser.newPage({viewport:{width,height:844},...(mobile?{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'+(mode==='iphone-noshare'?' noshare':''),isMobile:true,hasTouch:true}:{})});
     await page.addInitScript(()=>{
       window.testShares=[];window.testCopies=[];
-      if(!navigator.userAgent.includes('noshare')){
+      if(navigator.userAgent.includes('noshare')){
+        // Emulation changes the UA, not whether built-in Web Share exists on the test host.
+        Object.defineProperty(navigator,'canShare',{value:undefined});
+        Object.defineProperty(navigator,'share',{value:undefined});
+      }else{
         Object.defineProperty(navigator,'canShare',{value:o=>typeof o.text==='string'});
         Object.defineProperty(navigator,'share',{value:o=>{window.testShares.push(o);return window.shareCancelled?Promise.reject(new DOMException('cancelled','AbortError')):Promise.resolve()}});
       }
