@@ -1,0 +1,122 @@
+
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+
+const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE||'playwright');
+const server=createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://localhost').pathname;
+ if(path!=='/'&&!/^\/assets\/[a-z0-9_.-]+$/i.test(path)){res.writeHead(404).end();return}
+ const file=path==='/'?'index.html':path.slice(1);
+ const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',svg:'image/svg+xml',mp3:'audio/mpeg',jpg:'image/jpeg',webp:'image/webp',png:'image/png'};
+ try{const data=await readFile(new URL('../'+file,import.meta.url));res.writeHead(200,{'Content-Type':types[file.split('.').at(-1)]||'application/octet-stream'}).end(data)}
+ catch{res.writeHead(404).end()}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const base=process.env.TEST_URL||'http://127.0.0.1:'+server.address().port;
+let browser;
+try{
+ browser=await chromium.launch({headless:true,...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{})});
+ const widths=process.env.WIDTHS?process.env.WIDTHS.split(',').map(Number):[320,390,430,1280];
+ for(const width of widths){
+  const page=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  await page.clock.install();
+  await page.addInitScript(()=>{
+   const synth=window.speechSynthesis;
+   window.radioMock={messages:[],cancels:0};
+   synth.getVoices=()=>[];
+   synth.speak=msg=>{radioMock.messages.push(msg)};
+   synth.cancel=()=>{radioMock.cancels++};
+  });
+  const action=(a,s='')=>page.locator('button[data-action="'+a+'"]'+s);
+  const go=async(id,n=0)=>{
+   await page.locator('nav button[data-action=mission]:visible').first().click();
+   await page.locator('.mission-card[data-event="'+id+'"]').click();
+   await action('brief-open','[data-stage="'+n+'"]').click();
+   await action('event-start','[data-stage="'+n+'"]').click();
+   await page.locator('#app[data-page=field-play]').waitFor();
+  };
+  const prepare=async(id)=>{
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   if(id==='reception'){
+    await action('field-show').click();
+    for(let i=1;i<=5;i++){
+     assert.match(await page.locator('.qcount').innerText(),new RegExp('招待客 '+i+' / 5'));
+     await page.locator('.field-face').evaluate(i=>i.decode());
+     await page.clock.runFor(4505);
+    }
+    assert.equal(await page.locator('.field-face').count(),0);
+    await action('field-distractor').first().click();
+   }
+   if(id==='radio'){
+    await action('field-show').click();
+    const mock=await page.evaluate(()=>({lang:radioMock.messages.at(-1).lang,text:radioMock.messages.at(-1).text,hidden:!document.body.textContent.includes(radioMock.messages.at(-1).text)}));
+    assert.equal(mock.lang,'ja-JP');assert.equal(mock.hidden,true);assert.match(mock.text,/変更/);
+    assert.equal(await action('field-answer').count(),0);
+    await page.evaluate(()=>radioMock.messages.at(-1).onend());
+   }
+   await page.locator('.iq-prompt').waitFor();
+  };
+  const identity=id=>page.evaluate(id=>id==='mental'?fieldRound.pack.questions.map(x=>x.prompt):[fieldRound.pack.signature],id);
+  const solve=async(ok,level)=>{
+   for(let i=0;i<5;i++){
+    const q=await page.evaluate(()=>fieldRound.pack.questions[fieldRound.answers.length]);
+    if(q.numberInput){
+     if(i===0||i===1){await page.locator('#field-amount').fill('abc');await page.locator('[data-field-number] button').click();assert.match(await page.locator('.field-input-error').innerText(),/数字/)}
+     await page.locator('#field-amount').fill(ok||i?String(q.answer):String(Number(q.answer)+1));
+     await page.locator('[data-field-number] button').click();
+    } else {
+     const value=ok||i?q.answer:q.options.find(x=>x!==q.answer);
+     await action('field-answer').nth(q.options.indexOf(value)).click();
+    }
+   }
+   const text=await page.locator('.verdict').innerText();
+   assert.match(text,ok?/合格/:/失敗/);
+   assert.equal(await page.locator('.iq-explain').count(),5);
+   assert.equal(await page.getByRole('button',{name:'次のステージへ',exact:true}).count(),ok&&level<2?1:0);
+  };
+  await page.goto(base);
+  await page.waitForFunction(()=>!!window.BetsuhanMissionContent);
+  const legacy={'betsuhan-v2-stage-progress':{'memory-instant-20':{cleared:true,freshClear:true,best:100}},'betsuhan-v1-prefs':{duration:3,bgmVolume:.3}};
+  await page.evaluate(d=>Object.entries(d).forEach(([k,v])=>localStorage.setItem(k,JSON.stringify(v))),legacy);
+  await page.reload();
+  await page.locator('nav button[data-action=mission]:visible').first().click();
+  assert.deepEqual(await page.locator('.mission-card').evaluateAll(a=>a.map(x=>x.dataset.event)),['memory','weekday','iq','reception','radio','mental']);
+  await page.locator('.mission-card img').evaluateAll(a=>Promise.all(a.map(i=>i.decode())));
+  if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/field-missions-'+width+'.png',fullPage:true});
+  for(const id of ['reception','radio','mental']){
+   await go(id);await prepare(id);const a=await identity(id);
+   await solve(false,0);
+   await page.getByRole('button',{name:'再挑戦（新しい問題）',exact:true}).click();
+   await prepare(id);const b=await identity(id);assert.equal(a.some(x=>b.includes(x)),false);
+   await page.reload();await go(id);await prepare(id);
+   const c=await identity(id);assert.equal(c.some(x=>a.includes(x)||b.includes(x)),false);
+   await solve(true,0);
+   await page.getByRole('button',{name:'難易度選択へ'}).click();
+   assert.match(await action('brief-open','[data-stage="0"]').innerText(),/合格/);
+   assert.equal(await action('brief-open','[data-stage="1"]').isEnabled(),true);
+   assert.equal(await action('brief-open','[data-stage="2"]').isDisabled(),true);
+   if(id==='mental'){
+    await go(id,1);await solve(true,1);
+    await action('event-start','[data-stage="2"]').click();
+    await solve(true,2);
+   }
+  }
+  await go('radio');await action('field-show').click();
+  await page.evaluate(()=>radioMock.messages.at(-1).onerror());
+  assert.match(await page.locator('main').innerText(),/再生できません/);
+  assert.equal(await action('field-answer').count(),0);
+  await action('field-leave').click();await go('radio');await action('field-show').click();
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'))});
+  await page.evaluate(()=>radioMock.messages.at(-1).onend());
+  assert.match(await page.locator('main').innerText(),/中断/);
+  assert.equal(await action('field-answer').count(),0);
+  const saved=await page.evaluate(keys=>Object.fromEntries(keys.map(k=>[k,JSON.parse(localStorage.getItem(k))])),Object.keys(legacy));
+  assert.deepEqual(saved,legacy);
+  assert.deepEqual(errors,[]);
+  console.log(width+'px: 6 cards, new modes fresh retry/reload, 5/5 unlock, portrait/interlude, speech contract/error/cancel, numeric input, old records');
+  await page.close();
+ }
+}finally{await browser?.close();server.close()}

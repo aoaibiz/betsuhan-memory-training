@@ -10,7 +10,7 @@ const server=createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(path!=='/'&&!/^\/assets\/[a-z0-9_.-]+$/i.test(path)){res.writeHead(404).end();return}
     const file=path==='/'?'index.html':path.slice(1);
-    const type={html:'text/html; charset=utf-8',jpg:'image/jpeg',svg:'image/svg+xml',mp3:'audio/mpeg',png:'image/png',webp:'image/webp'}[file.split('.').at(-1)]||'application/octet-stream';
+    const type={html:'text/html; charset=utf-8',jpg:'image/jpeg',js:'text/javascript; charset=utf-8',svg:'image/svg+xml',mp3:'audio/mpeg',png:'image/png',webp:'image/webp'}[file.split('.').at(-1)]||'application/octet-stream';
     res.writeHead(200,{'Content-Type':type}).end(await readFile(new URL('../'+file,import.meta.url)));
   } catch { if(!res.headersSent)res.writeHead(404);res.end(); }
 });
@@ -42,7 +42,7 @@ try {
   };
   const start=async(page,event,id)=>{
     await page.locator('nav button[data-action="mission"]:visible').first().click();
-    assert.deepEqual(await page.locator('.mission-card').evaluateAll(nodes=>nodes.map(n=>n.dataset.event)),['memory','weekday','iq'],'Add browser freshness/entry coverage before introducing another card');
+    assert.deepEqual(await page.locator('.mission-card').evaluateAll(nodes=>nodes.map(n=>n.dataset.event)),['memory','weekday','iq','reception','radio','mental'],'Add browser freshness/entry coverage before introducing another card');
     assert.equal(await action(page,'brief-open').count(),0);
     await page.locator('.mission-card img').evaluateAll(imgs=>Promise.all(imgs.map(i=>i.decode())));
     await bounds(page);
@@ -155,7 +155,7 @@ try {
     await page.getByRole('button',{name:'ジャンル選択へ'}).click();
     assert.equal(await page.locator('.genre-card').count(),4);
     await page.getByRole('button',{name:'任務一覧へ'}).click();
-    assert.deepEqual(await page.locator('.mission-card').evaluateAll(nodes=>nodes.map(n=>n.dataset.event)),['memory','weekday','iq'],'Add browser freshness/entry coverage before introducing another card');
+    assert.deepEqual(await page.locator('.mission-card').evaluateAll(nodes=>nodes.map(n=>n.dataset.event)),['memory','weekday','iq','reception','radio','mental'],'Add browser freshness/entry coverage before introducing another card');
     if(process.env.SCREENSHOT_DIR) await page.screenshot({path:process.env.SCREENSHOT_DIR+'/missions-'+width+'.png',fullPage:true});
     await page.reload();
     await start(page,'weekday','0');
