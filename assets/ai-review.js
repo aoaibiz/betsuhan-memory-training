@@ -12,9 +12,10 @@
     evidence?'補足：'+evidence:'',
     '答えだけでなく、必要な条件をどう使えば正解にたどり着けるか、短い手順で示してください。私の回答と正解の違いと、次に見落とさないコツを1つ添えてください。回答を選んだ理由は決めつけないでください。'
   ].filter(Boolean).join('\n');
-  const appleMobile=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
-  // Hold the public Muse button until the iPhone draft (not sent message) is witnessed.
-  const musePreview=new URLSearchParams(location.search).get('muse-preview')==='1';
+  // Muse has no official URL prefill. On a phone the text goes through the share sheet (the learner picks Muse, it lands as a draft);
+  // elsewhere the learner copies it and opens Muse. MUSE_URL is the official web entry (Muse docs, Quick Facts).
+  const MUSE_URL='https://muse.ai';
+  const mobile=()=>/Android|iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
   document.addEventListener('click',event=>{
     const trigger=event.target.closest?.('[data-ai-review]');
     if(!trigger||document.querySelector('.ai-review-dialog'))return;
@@ -32,25 +33,38 @@
     const url=new URL('https://chatgpt.com/');
     url.searchParams.set('prompt',text);
     gpt.href=url.href;gpt.target='_blank';gpt.rel='noopener noreferrer';gpt.referrerPolicy='no-referrer';
-    actions.append(gpt);
-    let canUseShare=false;
-    try{canUseShare=musePreview&&appleMobile()&&typeof navigator.share==='function'&&(!navigator.canShare||navigator.canShare(payload));}catch{}
-    const note=musePreview?make('p','ai-review-info',canUseShare?'Museは共有メニューから選びます。相談文が下書きに入るかを確認する試験機能です。':'Museの試験機能は共有に対応するiPhone・iPadのSafariで開いてください。'):null;
     const feedback=make('p','ai-review-feedback');feedback.setAttribute('role','status');feedback.hidden=true;
+    const say=message=>{feedback.textContent=message;feedback.hidden=false;};
+    let canUseShare=false;
+    try{canUseShare=mobile()&&typeof navigator.share==='function'&&(!navigator.canShare||navigator.canShare(payload));}catch{}
+    let note;
     if(canUseShare){
-      const muse=make('button','ai-review-target','Muse（共有・試験）');muse.type='button';
+      const muse=make('button','ai-review-target','Muse');muse.type='button';
       muse.addEventListener('click',async()=>{
         muse.disabled=true;feedback.hidden=true;
         try{await navigator.share(payload);}
-        catch(e){if(e?.name!=='AbortError'){feedback.textContent='共有を開けませんでした。もう一度お試しください。';feedback.hidden=false;}}
+        catch(e){if(e?.name!=='AbortError')say('共有を開けませんでした。もう一度お試しください。');}
         finally{muse.disabled=false;}
       });
-      actions.append(muse);
+      actions.append(gpt,muse);
+      note=make('p','ai-review-info','Museは共有の一覧から選ぶと、相談文が入力欄に下書きとして入ります。');
+    }else{
+      const copy=make('button','ai-review-target','Muse用にコピー');copy.type='button';
+      copy.addEventListener('click',async()=>{
+        feedback.hidden=true;
+        try{await navigator.clipboard.writeText(text);say('コピーしました。Museを開いて入力欄に貼り付けてください。');}
+        catch{say('コピーできませんでした。もう一度お試しください。');}
+      });
+      actions.append(gpt,copy);
+      note=make('p','ai-review-info','Museは相談文をコピーしてから開き、入力欄に貼り付けます。');
+      const open=make('a','ai-review-muse-open','Museを開く');
+      open.href=MUSE_URL;open.target='_blank';open.rel='noopener noreferrer';open.referrerPolicy='no-referrer';
+      note.append(' ',open);
     }
     const close=make('button','ai-review-close','閉じる');close.type='button';close.autofocus=true;
     close.addEventListener('click',()=>dlg.close());
     dlg.addEventListener('close',()=>{dlg.remove();if(trigger.isConnected)trigger.focus({preventScroll:true});});
-    dlg.append(heading,summary,info);if(note)dlg.append(note);dlg.append(actions,feedback,close);
+    dlg.append(heading,summary,info,actions,note,feedback,close);
     document.body.append(dlg);
     dlg.showModal();
   });

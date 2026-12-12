@@ -16,20 +16,26 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;
 const base=process.env.TEST_URL||'http://127.0.0.1:'+server.address().port+'/';
-const preview=new URL(base);preview.searchParams.set('muse-preview','1');
+const oldPreview=new URL(base);oldPreview.searchParams.set('muse-preview','1');
+const museUrl=/const MUSE_URL='([^']*)'/.exec(await readFile(new URL('../assets/ai-review.js',import.meta.url),'utf8'))?.[1];
+assert.ok(/^https:\/\/[^\s'"]+$/.test(museUrl||''),'MUSE_URL must be the official https address: '+museUrl);
 try{
   browser=await chromium.launch({headless:true,...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{})});
-  for(const [width,mode] of [[320,'iphone-preview'],[390,'iphone-preview'],[430,'iphone-release'],[1280,'desktop-preview']]){
-    const mobile=mode.startsWith('iphone'),isPreview=mode.endsWith('preview');
-    const page=await browser.newPage({viewport:{width,height:844},...(mobile?{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',isMobile:true,hasTouch:true}:{})});
+  // iphone-share: the share sheet route. iphone-noshare and desktop: the copy route. The old ?muse-preview=1 must change nothing.
+  for(const [width,mode,oldParam] of [[320,'iphone-share',true],[390,'iphone-share',false],[430,'iphone-noshare',false],[1280,'desktop',true]]){
+    const mobile=mode.startsWith('iphone'),shareRoute=mode==='iphone-share';
+    const page=await browser.newPage({viewport:{width,height:844},...(mobile?{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'+(mode==='iphone-noshare'?' noshare':''),isMobile:true,hasTouch:true}:{})});
     await page.addInitScript(()=>{
-      window.testShares=[];
-      Object.defineProperty(navigator,'canShare',{value:o=>typeof o.text==='string'});
-      Object.defineProperty(navigator,'share',{value:o=>{window.testShares.push(o);return window.shareCancelled?Promise.reject(new DOMException('cancelled','AbortError')):Promise.resolve()}});
+      window.testShares=[];window.testCopies=[];
+      if(!navigator.userAgent.includes('noshare')){
+        Object.defineProperty(navigator,'canShare',{value:o=>typeof o.text==='string'});
+        Object.defineProperty(navigator,'share',{value:o=>{window.testShares.push(o);return window.shareCancelled?Promise.reject(new DOMException('cancelled','AbortError')):Promise.resolve()}});
+      }
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:t=>{window.testCopies.push(t);return window.copyFails?Promise.reject(new Error('denied')):Promise.resolve()}}});
     });
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     const action=page.getByRole('button',{name:'AIに解説を聞く'});
-    await page.goto(isPreview?preview.href:base);
+    await page.goto(oldParam?oldPreview.href:base);
     for(const mode of ['iq','weekday','memory']){
       await page.evaluate(mode=>{
         if(mode==='iq'){
@@ -52,23 +58,41 @@ try{
       await action.click();
       const d=page.getByRole('dialog');
       await d.waitFor();
-      assert.equal(await d.getByRole('link').count(),1);
       const href=new URL(await d.getByRole('link',{name:'ChatGPT'}).getAttribute('href'));
       assert.equal(href.origin,'https://chatgpt.com');
       const prompt=href.searchParams.get('prompt');
       const expected={iq:['3、6、12、？','私の回答：12','正解：24','毎回2倍'],weekday:['1962年4月17日は何曜日？','月曜日','火曜日'],memory:['鍵の色は？','私の回答：青','正解：赤','左上＝鍵 赤']}[mode];
       for(const part of expected) assert.ok(prompt.includes(part),part);
       assert.ok(!prompt.includes('正解済みの別問題'));
-      const muse=d.getByRole('button',{name:'Muse（共有・試験）'});
-      assert.equal(await muse.count(),mobile&&isPreview?1:0);
-      await page.evaluate(()=>window.testShares=[]);
-      if(mobile&&isPreview){
+      const targets=await d.locator('.ai-review-options > .ai-review-target').allTextContents();
+      assert.deepEqual(targets,shareRoute?['ChatGPT','Muse']:['ChatGPT','Muse用にコピー'],'exactly two consultation targets: '+targets);
+      assert.equal(await d.getByText(/試験|Claude/).count(),0,'no trial label and no other target');
+      await page.evaluate(()=>{window.testShares=[];window.testCopies=[]});
+      if(shareRoute){
+        assert.equal(await d.getByRole('link').count(),1,'share route: only the ChatGPT link');
+        assert.ok(await d.getByText('Museは共有の一覧から選ぶと').isVisible());
+        const muse=d.getByRole('button',{name:'Muse',exact:true});
         await muse.click();
         assert.deepEqual(await page.evaluate(()=>window.testShares),[{text:prompt}]);
         await page.evaluate(()=>window.shareCancelled=true);
         await muse.click();
-        assert.equal(await d.locator('.ai-review-feedback').isVisible(),false);
+        assert.equal(await d.locator('.ai-review-feedback').isVisible(),false,'cancelling the share sheet says nothing');
         await page.evaluate(()=>window.shareCancelled=false);
+        assert.deepEqual(await page.evaluate(()=>window.testCopies),[]);
+      }else{
+        assert.equal(await d.getByRole('button',{name:'Muse',exact:true}).count(),0,'copy route: no share button');
+        const open=d.getByRole('link',{name:'Museを開く'});
+        assert.equal(await open.getAttribute('href'),museUrl);
+        assert.equal(await open.getAttribute('target'),'_blank');
+        assert.equal(await open.getAttribute('rel'),'noopener noreferrer');
+        await d.getByRole('button',{name:'Muse用にコピー'}).click();
+        assert.deepEqual(await page.evaluate(()=>window.testCopies),[prompt],'the exact consultation text is copied');
+        assert.equal(await d.locator('.ai-review-feedback').textContent(),'コピーしました。Museを開いて入力欄に貼り付けてください。');
+        await page.evaluate(()=>window.copyFails=true);
+        await d.getByRole('button',{name:'Muse用にコピー'}).click();
+        assert.equal(await d.locator('.ai-review-feedback').textContent(),'コピーできませんでした。もう一度お試しください。');
+        await page.evaluate(()=>window.copyFails=false);
+        assert.deepEqual(await page.evaluate(()=>window.testShares),[],'the copy route never opens the share sheet');
       }
       const box=await d.boundingBox();
       assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=width&&box.y+box.height<=844);
@@ -92,7 +116,7 @@ try{
       assert.equal(await action.evaluate(n=>n===document.activeElement),true);
     }
     assert.deepEqual(errors,[]);
-    console.log(width+': '+mode+' — wrong-only, exact GPT prompt, correct beta gating and share payload, cancellation and focus');
+    console.log(width+': '+mode+' — wrong-only, exact ChatGPT prompt, two targets, Muse '+(shareRoute?'share sheet':'copy and open')+', centred dialog, focus');
     await page.close();
   }
 }finally{await browser?.close();server.close();}
