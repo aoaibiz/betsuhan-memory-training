@@ -1019,7 +1019,7 @@ function iqResult(){
 /* Shared flow for generated drills: presentations are different, persistence and scoring are not. */
 const FIELD_CONFIGS=[
  {id:'reception',file:'04',name:'潜入レセプション',en:'FACE & NAME',lead:'招待客の顔と名前、会話の手がかりを覚える。',summary:'一度だけ会った5人の顔と名前を覚える',topics:['顔と名前','顔と会話','名前と会話を照合','顔・名前・話題・部屋','手がかりを逆引き・識別バッジ'],generator:'generateReception'},
- {id:'radio',file:'05',name:'無線傍受',en:'SIGNAL DESK',lead:'一度だけ音声を聞き、最後に有効な指示を報告する。',summary:'耳だけで記憶し、途中の変更も聞き逃さない',topics:['基本連絡','変更連絡','複数人の最終指示','4件の同時変更・逆引き','連続変更・最終予定の照合'],generator:'generateRadio'},
+ {id:'radio',file:'05',name:'無線傍受',en:'SIGNAL DESK',lead:'一度だけ音声を聞き、最後に有効な指示を報告する。',summary:'耳だけで記憶し、途中の変更も聞き逃さない',topics:['基本連絡','変更連絡','複数人の最終指示','4件の変更・逆引き','連続変更・最終予定の照合'],generator:'generateRadio'},
  {id:'mental',file:'06',name:'暗算決裁',en:'MENTAL ESTIMATES',lead:'割引・年額・予算差を、計算機を使わずに見積もる。',summary:'金額や予算を、その場で暗算する',topics:['単価・合計','割引・比較','予算差を数字で回答','途中変更・割引・割合・分岐点','逆算・段階料金・複数条件'],generator:'generateMental'}
 ];
 const FIELD_LEVELS=['初級','中級','上級','特級','最上級'];
