@@ -31,7 +31,6 @@ const checks=[];
 async function display(page,fixture){
   await page.evaluate(({scene,exact,ask,facts,longOption})=>{
     if(scene==='home')setPage('home');
-    if(scene==='settings')setPage('settings');
     if(scene==='cards')showMissions();
     if(scene==='records'){
       campaign['memory-instant-20']={seen:true,cleared:true,best:100,freshClear:true};
@@ -131,7 +130,7 @@ try{
           hasTouch:mobile,reducedMotion:'reduce',deviceScaleFactor:mobile?2:1});
         const errors=[];page.on('pageerror',e=>errors.push(e.message));
         await page.goto(base);await page.waitForFunction(()=>!!window.BetsuhanMissionContent);
-        for(const scene of ['home','cards','records','settings','memory','weekday','iq','reception','radio','mental',
+        for(const scene of ['home','cards','records','memory','weekday','iq','reception','radio','mental',
           'memory-review','weekday-review','iq-review','reception-review','radio-review','mental-review']){
           await display(page,scene);
           if(scene==='mental'){
@@ -190,7 +189,7 @@ try{
         }
         assert.deepEqual(errors,[]);
         checks.push(`${engine}/${width}`);
-        console.log(checks.at(-1)+': all six questions and reviews, result text and progression, exact amounts/ranges, long options, shell, records, settings');
+        console.log(checks.at(-1)+': all six questions and reviews, result text and progression, exact amounts/ranges, long options, shell and records');
         await page.close();
       }
     }finally{await browser.close()}
