@@ -137,3 +137,66 @@ for(const make of [generateReception,generateRadio,generateMental]) {
  }
 }
 console.log('All 15 mission/tier combos: ≥6 families and retry compositions. 4,000 reception rounds verified: exact cue/options, portrait disjoints; 20,000 mental answers independently verified.');
+
+for(let i=0;i<500;i++)for(const level of [1,2,3]){
+ const reception=generateReception(level);
+ const names=reception.cards.map(c=>c.name),pByFace=face=>reception.cards.find(c=>c.face===face);
+ const optionFace=(p,q)=>Object.keys(q.faceOptions).find(o=>q.faceOptions[o]===p.face);
+ for(const q of reception.questions){
+  const cue=x=>q.prompt.includes('「'+x+'」');
+  const cueName=reception.cards.find(x=>cue(x.name)),cueFact=reception.cards.find(x=>cue(x.fact));
+  const current=pByFace(q.face);
+  let expected;
+  switch(q.family){
+    case 'face-to-name': expected=current.name;break;
+    case 'name-to-face': expected=optionFace(cueName,q);break;
+    case 'position': expected=names[Number(q.prompt.match(/(\d)番目/)[1])-1];break;
+    case 'neighbor': expected=names[names.indexOf(cueName.name)+(q.prompt.includes('すぐ前')?-1:1)];break;
+    case 'sequence-check': {
+     const ordered=q.options.filter(o=>{const [a,b]=o.split(' → ');return names.indexOf(a)<names.indexOf(b)});
+     assert.equal(ordered.length,1);expected=ordered[0];break;
+    }
+    case 'exclusion': {const missing=q.options.filter(o=>!names.includes(o));assert.equal(missing.length,1);expected=missing[0];break;}
+    case 'detail-to-name': expected=cueFact.name;break;
+    case 'name-to-detail': expected=cueName.fact;break;
+    case 'face-to-detail': expected=current.fact;break;
+    case 'face-pair': expected=current.name+'｜'+current.fact;break;
+    case 'detail-to-face': expected=optionFace(cueFact,q);break;
+    case 'between': {const at=names.flatMap((n,i)=>cue(n)?[i]:[]);assert.equal(at[1]-at[0],2);expected=reception.cards[at[0]+1].fact;break;}
+    default:assert.fail(q.family);
+  }
+  assert.equal(q.answer,expected,q.prompt);
+ }
+ const math=generateMental(level);
+ for(const q of math.questions){
+  const n=q.presentation.facts.map(({value})=>count(value));
+  const y=count(q.answer);
+  let expected;
+  switch(q.family){
+   case 'budget-fit': {
+    const [unit,people,months,...rest]=n;
+    const total=unit*people*12*(100-(level>=2?rest[0]:0))/100,cap=n.at(-1);
+    if(level===3)expected=Math.abs(cap-total);
+    else {assert.equal(q.answer,cap>=total?'予算内':'予算超過');continue;}
+    break;
+   }
+   case 'sum-line-items': expected=n[0]*n[1]+n[2]*n[3]+(n[4]??0);break;
+   case 'discount-forward':expected=n[0]*(100-n[1])/100+(n[2]??0);break;
+   case 'proportion':expected=n[1]/Number(q.presentation.facts[1].label.match(/^\d+/)[0])*Number(q.presentation.ask.match(/^\d+/)[0]);break;
+   case 'compare-contracts': {
+    const a=n[0]*n.at(-1)+(level>=2?n[1]:0), b=n.at(-2)*n.at(-1);
+    if(level===3)expected=Math.abs(a-b);
+    else {assert.equal(q.answer,a<b?'A':'B');continue;}
+    break;
+   }
+   case 'ledger-net':expected=n[0]-n[1]-(n[2]??0);break;
+   case 'reverse-invoice':expected=(n[0]-(n[2]??0))/n[1];break;
+   case 'discrete-capacity':expected=Math.floor((n[0]-(n[3]??0))/n[1])*n[2];break;
+   case 'average-target':expected=n[1]*n[0]-n[2];break;
+   case 'partwise-rate':expected=n[0]*(100-n[2])/100+n[1]+n[3];break;
+   default:assert.fail(q.family);
+  }
+  assert.equal(y,expected,q.prompt);
+ }
+}
+console.log('15,000 lower-tier reception and mental answers independently verified.');
