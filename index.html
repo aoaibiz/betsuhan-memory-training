@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3eee1"><meta name="robots" content="noindex,nofollow,noarchive"><title>別班配属テスト｜司令室</title><meta name="app-revision" content="review-ai-20261212"><style>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101319"><meta name="robots" content="noindex,nofollow,noarchive"><title>別班配属テスト｜司令室</title><meta name="app-revision" content="review-ai-20261212"><style>
 :root{
   --washi:#f3eee1; --washi-card:#faf7ec; --sand:#e7ddc6; --sand-dk:#d8ccab;
   --sumi:#201a13; --sumi-2:#4a4234;
@@ -119,19 +119,11 @@ svg.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;str
 
 /* 司令室 */
 .hero-body{padding-top:38px}
-@media(max-width:600px){.hero-body{padding-top:26px}}
 .board-h{font-size:20px;letter-spacing:.04em;font-family:var(--mincho)}
 .hero-grid{display:grid;gap:20px;margin-top:16px}
 @media(min-width:1024px){.hero-grid{grid-template-columns:1fr 300px;align-items:stretch}}
-.ringbox{display:grid;grid-template-columns:128px minmax(0,1fr);align-items:center;gap:20px}
-.ringbox .resume-action{grid-column:2}
-@media(max-width:600px){
- .ringbox{grid-template-columns:clamp(64px,20vw,86px) minmax(0,1fr);gap:10px 14px}
- .ringbox .ring{width:100%;height:auto}
- .ringbox .rsub{margin-bottom:0}
- .ringbox .resume-action{grid-column:1/-1}
- .ringbox .btn{width:100%}
-}
+.ringbox{display:flex;align-items:center;gap:20px}
+@media(max-width:1023px){.ringbox{flex-direction:column;align-items:stretch}.ringbox .ring{margin:0 auto}.ringbox .btn{width:100%}}
 .ring{width:128px;height:128px;flex:none}
 .ring .bgc{stroke:var(--sand-dk)}
 .ring .fgc{stroke:var(--ai);transition:stroke-dashoffset var(--m-screen) var(--ease-out)}
@@ -416,6 +408,46 @@ h1,h2,h3,.kv>b,.kv>span,.note,.brief dd,td{
 .wd-math.readable-copy,.review-item .wd-math{font-size:13px;line-height:1.65}
 .field-tape p{white-space:pre-line}
 .ai-review-question.readable-copy{overflow-wrap:break-word}
+
+/* Ink palette only: retain original image, proportions, typography, navigation and control shapes. */
+:root {
+ color-scheme:dark;
+ --washi:#101319;--washi-card:#191f29;--sand:#222b38;--sand-dk:#374255;
+ --sumi:#f0ede6;--sumi-2:#bdc6d2;
+ --ai:#a8bedb;--ai-deep:#2f4661;--brass:#ae9873;--brass-lt:#dfc698;--shu:#e99a8f;
+ --yoru:#0e1117;--yoru-panel:#1b222d;--yoru-line:#3d4655;
+ --moon:#f0ede6;--moon-sub:#bdc6d2;--hair:#354050;--hair-2:#66768a;
+}
+.hero .htext,.hero .vt,.band .btext{color:#f3eee1}
+.hero .htext .en,.band .btext .en{color:#e7ddc6}
+.hero .vt{border:0;background:none;text-shadow:0 1px 8px #0b0e15}
+.btn-pri{background:#365475;color:#fff}
+.btn-pri:not(:disabled):active{background:#2f4661;color:#fff}
+.paper{background:#191f29}
+.toast{background:#e7d9bc;color:#1d1b18}
+.mission-head h1,.cat-title{color:var(--sumi)}
+.mission-head .en,.mission-back,.mission-card-foot{color:var(--brass-lt)}
+.mission-card,.genre-card{background:#191f29;color:var(--sumi);border-color:var(--hair)}
+.mission-card-summary,.genre-card small,.mission-kicker{color:var(--sumi-2)}
+.mission-arrow,.genre-icon{color:var(--ai);border-color:var(--hair-2);background:#242e3c}
+.stage.cleared{background:#1e302e;border-color:#537d70}
+.stage.cleared .no{background:#284039;border-color:#6c9b8b;color:#bde8d5}
+.stage.cleared .st.done{color:#bde8d5}
+.stage.is-next{background:#2c2a22;border-color:#a58c60;box-shadow:none}
+.stage.is-next .no{background:#d8bd85;border-color:#b79864;color:#201a13}
+.stage.is-next .st{color:#f0d49d}
+.stage:disabled{background:#171d26;color:#b4bfce;border-color:#435164}
+.stage:disabled :is(.no,.st,small){color:#b4bfce;border-color:#627387}
+.outcome{--ink:#bde8d5;--tint:#20382f}
+.outcome.fail{--ink:#f7aaa2;--tint:#3a252a}
+.field-number input{background:#202a38;color:var(--sumi);border-color:var(--hair-2)}
+.field-input-error{color:#f7aaa2}
+.ai-review-dialog{background:#191f29;color:var(--sumi);border-color:var(--hair-2)}
+.ai-review-dialog::backdrop{background:#080a0fc9}
+.ai-review-question,button.ai-review-target,.ai-review-trigger{background:#283747;color:#f0dec0;border-color:#708098}
+.ai-review-close,.ai-review-info,.ai-review-feedback{color:var(--sumi-2)}
+.mission-card:focus-visible,.genre-card:focus-visible,.mission-back:focus-visible,.stage:focus-visible,.ai-review-dialog :focus-visible,.ai-review-trigger:focus-visible{outline-color:var(--brass-lt)}
+@media(hover:hover){.mission-card:hover,.genre-card:hover{border-color:#9a8462;background:#222c3a}.mission-card:hover .mission-arrow,.genre-card:hover .mission-arrow{background:#2e3a4c}}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
@@ -1061,7 +1093,7 @@ function homeHub(){
   const cta=go?(started?btn('続きから再開する','event-start',true,'data-event="'+esc(go.ev.id)+'" data-stage="'+esc(go.n.id)+'"'):btn('最初の任務を選ぶ','mission',true)):btn('任務を確認','mission',true);
   const resume=go?'<h3 class="rtitle">'+nb(esc(go.ev.name)+'任務・')+nb(esc(go.n.title))+'</h3><p class="rsub">'+nbParts((go.n.seen?'前回：':'')+go.n.detail)+'</p>':'<h3 class="rtitle">全ステージをクリア</h3><p class="rsub"></p>';
   return '<section class="screen" aria-labelledby="h-home"><div class="hero"><img src="assets/kv-steppe.jpg" alt="夜明けの草原の地平線と、遠くに立つ一人の後ろ姿" width="1600" height="900" decoding="async"><div class="veil"></div><span class="vt" aria-hidden="true">別班</span><div class="htext"><p class="en">SPECIAL ASSIGNMENT DIVISION</p><h1 id="h-home">別班配属テスト</h1></div></div>'
-   +'<div class="hero-body"><p class="eyebrow">司令室</p><h2 class="board-h">今日の作戦ボード</h2><div class="hero-grid"><div class="card"><div class="ringbox"><svg class="ring" viewBox="0 0 120 120" role="img" aria-label="進捗 '+t.total+'ユニット中 '+t.done+' クリア"><circle class="bgc" cx="60" cy="60" r="50" fill="none" stroke-width="6"/><circle class="fgc" cx="60" cy="60" r="50" fill="none" stroke-width="6" stroke-dasharray="314" stroke-dashoffset="'+off+'" transform="rotate(-90 60 60)"/><text x="60" y="60" text-anchor="middle">'+t.done+' / '+t.total+'</text><text class="sub" x="60" y="80" text-anchor="middle">クリア</text></svg><div>'+resume+'</div><div class="resume-action">'+cta+'</div></div></div>'
+   +'<div class="hero-body"><p class="eyebrow">司令室</p><h2 class="board-h">今日の作戦ボード</h2><div class="hero-grid"><div class="card"><div class="ringbox"><svg class="ring" viewBox="0 0 120 120" role="img" aria-label="進捗 '+t.total+'ユニット中 '+t.done+' クリア"><circle class="bgc" cx="60" cy="60" r="50" fill="none" stroke-width="6"/><circle class="fgc" cx="60" cy="60" r="50" fill="none" stroke-width="6" stroke-dasharray="314" stroke-dashoffset="'+off+'" transform="rotate(-90 60 60)"/><text x="60" y="60" text-anchor="middle">'+t.done+' / '+t.total+'</text><text class="sub" x="60" y="80" text-anchor="middle">クリア</text></svg><div><div>'+resume+'</div><div class="resume-action">'+cta+'</div></div></div></div>'
    +'<div class="card" aria-label="進捗の内訳">'+kv('残りステージ',String(t.total-t.done))+(after?kv('次の解放まで','あと 1 クリア')+kv('次の解放',esc(after)):'')+kv('配属審査',last?esc(rank(last.pct))+'・'+last.pct+'点':'未受験')+'</div></div>'
    +'<div class="sec"><h2>訓練と審査</h2><div class="grid grid2">'+modeRows()+'</div></div>'
    +'<div class="sec"><h2>記録の要約</h2><div class="card sumcard">'+kv('クリア',t.done+' / '+t.total)+EVENTS.map(e=>{const p=e.progress();return kv(esc(e.name)+'任務',p.done+' / '+p.total,' data-event="'+esc(e.id)+'"')}).join('')+kv('直近の審査票',recent?esc(recent.text):'まだありません')+'<div class="btnwrap">'+btn('記録を開く','records')+'</div></div></div></div></section>';
