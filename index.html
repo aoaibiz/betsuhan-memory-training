@@ -405,6 +405,10 @@ h1,h2,h3,.kv>b,.kv>span,.note,.brief dd,td{
 .review-question{font-size:14px;font-weight:700;line-height:1.6;margin:0 0 6px}
 .review-answers{display:flex;flex-wrap:wrap;column-gap:14px;row-gap:2px;margin-bottom:6px}
 .review-answers>span{max-inline-size:100%}
+.review-face-answers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-block:8px 12px;max-inline-size:300px}
+.review-face-answers figure{min-inline-size:0;margin:0}
+.review-face-answers .field-face{display:block;width:min(100%,112px);height:auto;aspect-ratio:1;margin:0 0 5px}
+.review-face-answers figcaption{font-size:.85rem}
 .wd-math.readable-copy,.review-item .wd-math{font-size:13px;line-height:1.65}
 .field-tape p{white-space:pre-line}
 .ai-review-question.readable-copy{overflow-wrap:break-word}
@@ -1307,10 +1311,16 @@ function fieldPrompt(q){
  if(!q.presentation?.facts?.length)return '<h2 class="qtext iq-prompt readable-copy"'+attributes+'>'+promptLines(q.prompt)+'</h2>';
  return fieldFacts(q,'field-prompt-facts')+'<h2 class="qtext iq-prompt readable-copy field-ask"'+attributes+' aria-describedby="field-prompt-facts">'+formatReadable(q.presentation.ask)+'</h2>';
 }
+function reviewFaceAnswers(q,given){
+ const answers=[['正解',q.answer],['あなたの回答',given]];
+ return '<div class="review-face-answers">'+answers.map(([label,value])=>
+   '<figure>'+fieldFace(q.faceOptions[value])+'<figcaption class="readable-copy">'+label+'：'+formatReadable(value)+'</figcaption></figure>'
+ ).join('')+'</div>';
+}
 function reviewCopy(q,given,why){
  return (q.presentation?.facts?.length?fieldFacts(q)+'<p class="review-question readable-copy">'+formatReadable(q.presentation.ask)+'</p>':
     '<p class="review-question readable-copy">'+promptLines(q.prompt)+'</p>')+
-   '<div class="review-answers readable-copy"><span>正解：'+formatReadable(q.answer)+'</span><span>あなたの回答：'+formatReadable(given)+'</span></div>'+
+   (q.faceOptions?reviewFaceAnswers(q,given):'<div class="review-answers readable-copy"><span>正解：'+formatReadable(q.answer)+'</span><span>あなたの回答：'+formatReadable(given)+'</span></div>')+
    '<p class="wd-math readable-copy">'+promptLines(why)+'</p>';
 }
 

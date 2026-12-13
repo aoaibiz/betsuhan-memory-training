@@ -113,7 +113,7 @@ function assignmentAnswer(value){
   }
 }
 function assignmentDetails(questions,answers){
-  return questions.map((q,i)=>({text:q.prompt,correct:String(q.answer),given:String(answers[i]),ok:String(q.answer)===String(answers[i]),why:q.why??q.explanation??''}));
+  return questions.map((q,i)=>({text:q.prompt,correct:String(q.answer),given:String(answers[i]),ok:String(q.answer)===String(answers[i]),why:q.why??q.explanation??'',faceOptions:q.faceOptions}));
 }
 function assignmentCompleteFile(id,details){
   if(!assignment||assignment.sections[assignment.step]?.id!==id||assignment.rounds.length!==assignment.step||details.length!==ASSIGNMENT_PER_FILE)return;
@@ -141,7 +141,7 @@ function assignmentResult(){
   const a=assignment,r=a.result,title='配属テスト・'+FIELD_LEVELS[a.level];
   const review=a.rounds.map(x=>{
     const e=evOf(x.id);
-    return '<details class="field-tape"><summary>'+esc(e.name)+' '+x.score+' / 2</summary>'+x.details.map(d=>'<div class="iq-explain">'+kv(d.ok?'正解':'不正解','')+reviewCopy({prompt:d.text,answer:d.correct},d.given,d.why??'')+(!d.ok&&d.why&&x.id!=='reception'?aiReviewButton(title,d.text,d.given,d.correct,d.why):'')+'</div>').join('')+'</details>';
+    return '<details class="field-tape"><summary>'+esc(e.name)+' '+x.score+' / 2</summary>'+x.details.map(d=>'<div class="iq-explain">'+kv(d.ok?'正解':'不正解','')+reviewCopy({prompt:d.text,answer:d.correct,faceOptions:d.faceOptions},d.given,d.why??'')+(!d.ok&&d.why&&x.id!=='reception'?aiReviewButton(title,d.text,d.given,d.correct,d.why):'')+'</div>').join('')+'</details>';
   }).join('');
   return dossier({stamp:outcomeHTML(r.score,r.total,false),title:esc(title),items:kv('出題','6ファイル × 2問'),
     after:'<div class="sec"><h2>ファイル別の結果</h2><div class="card paper">'+review+'</div></div>',

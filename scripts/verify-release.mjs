@@ -7,6 +7,8 @@ const checks=[
  ['verify-visual-families.mjs',{}],
  ['verify-two-entry-ui.mjs',{}],
  ['verify-assignment-test.mjs',{}],
+ ['verify-portrait-review.mjs',{}],
+
  ['verify-calendar-iq-advanced.mjs',{}],
  ['verify-advanced-field-content.mjs',{}],
  ['verify-radio-advanced.mjs',{}],
