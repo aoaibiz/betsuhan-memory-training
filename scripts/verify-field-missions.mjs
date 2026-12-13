@@ -159,4 +159,4 @@ try{
   console.log(width+'px: 6 cards, new modes fresh retry/reload, 5/5 unlock, portrait/interlude, radio audio contract/error/cancel, numeric input, old records');
   await page.close();
  }
-}finally{await browser?.close();server.close()}
+}finally{await browser?.close();server.close();server.closeAllConnections()}
