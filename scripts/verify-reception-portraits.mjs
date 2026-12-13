@@ -27,7 +27,7 @@ for(const file of all){
 }
 
 const root='/betsuhan-memory-training/';
-const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',webp:'image/webp',svg:'image/svg+xml',mp3:'audio/mpeg',jpg:'image/jpeg',png:'image/png'};
+const types={html:'text/html; charset=utf-8',css:'text/css; charset=utf-8',js:'text/javascript; charset=utf-8',webp:'image/webp',svg:'image/svg+xml',mp3:'audio/mpeg',jpg:'image/jpeg',png:'image/png'};
 const server=createServer(async(req,res)=>{
  const route=new URL(req.url,'http://localhost').pathname;
  if(!route.startsWith(root)){res.writeHead(404).end();return}
@@ -115,14 +115,25 @@ try{
     assert.equal(seen.filter(x=>x.startsWith('evidence:')).length,5);
     assert.ok(seen.includes('evidence:old-illustration-round'));
     const before=await record();
-    await btn('field-leave').click();await go();
-    await page.route('**/assets/reception-portrait-*.webp',route=>route.abort());
-    await btn('field-show').click();
-    await page.getByRole('heading',{name:'顔写真を読み込めませんでした'}).waitFor();
-    assert.equal(await btn('field-answer').count(),0);
-    assert.equal(await record(),before);
     assert.deepEqual(errors,[]);
     await page.close();
+    // Use a fresh browser context: warmed WebKit image cache can avoid an abort route.
+    const fault=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});
+    let delivered=0;
+    await fault.route('**/assets/reception-portrait-*.webp',route=>{delivered++;return route.abort()});
+    await fault.goto(base);
+    await fault.waitForFunction(()=>!!window.BetsuhanMissionContent);
+    await fault.evaluate(v=>localStorage.setItem(fieldKey('reception','records'),v),before);
+    await fault.locator('nav button[data-action=mission]:visible').first().click();
+    await fault.locator('.mission-card[data-event=reception]').click();
+    await fault.locator('button[data-action=brief-open][data-stage="0"]').click();
+    await fault.locator('button[data-action=event-start][data-stage="0"]').click();
+    await fault.locator('button[data-action=field-show]').click();
+    await fault.getByRole('heading',{name:'顔写真を読み込めませんでした'}).waitFor();
+    assert.ok(delivered>0,'at least one WebP request was actually intercepted');
+    assert.equal(await fault.locator('button[data-action=field-answer]').count(),0);
+    assert.equal(await fault.evaluate(()=>localStorage.getItem(fieldKey('reception','records'))),before);
+    await fault.close();
     console.log(engine+' '+width+': real portraits, disjoint retry/reload/next level, optional figure copy removed, failed loading never scored');
    }
   }finally{await browser.close()}
