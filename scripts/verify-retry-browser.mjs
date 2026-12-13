@@ -150,11 +150,13 @@ try {
     const memNext=page.getByRole('button',{name:'次のステージへ',exact:true});
     assert.equal(await memNext.getAttribute('data-stage'),'memory-instant-10');
     await page.getByRole('button',{name:'難易度選択へ'}).click();
-    assert.match(await page.locator('[data-stage="memory-instant-20"]').innerText(),/合格/);
+
     assert.equal(await page.locator('[data-stage="memory-instant-10"]').isEnabled(),true);
     assert.equal(await page.locator('[data-stage="memory-instant-5"]').isDisabled(),true);
     assert.equal(await page.locator('.ranked-stages .stage.is-next').getAttribute('data-stage'),'memory-instant-10');
     assert.equal(await page.locator('.memory-practice').getAttribute('open'),null);
+    await page.locator('.memory-practice summary').click();
+    assert.match(await page.locator('[data-stage="memory-instant-20"]').innerText(),/合格/);
     await page.getByRole('button',{name:'ジャンル選択へ'}).click();
     assert.equal(await page.locator('.genre-card').count(),4);
     await page.getByRole('button',{name:'任務一覧へ'}).click();
