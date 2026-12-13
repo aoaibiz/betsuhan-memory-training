@@ -38,7 +38,7 @@ try{
     await page.waitForFunction(()=>!!window.BetsuhanMissionContent);
     const act=(a,s='')=>page.locator('button[data-action="'+a+'"]'+s);
     const app=page.locator('#app');
-    const mode=async s=>app.locator(':scope').evaluate(el=>el.dataset.page===s);
+    const mode=async s=>app.evaluate(el=>el.dataset.page===s);
     const checksum=()=>page.evaluate(()=>JSON.stringify(Object.keys(localStorage).filter(k=>/record|scores|stage-progress|weekday-v1|iq-v1/.test(k)&&!k.includes('assignment')).sort().map(k=>[k,localStorage.getItem(k)])));
     const go=async level=>{
       await act('exam-menu').click();
@@ -54,7 +54,7 @@ try{
       await act('start-assignment-test','[data-level="'+level+'"]').click();
       const second=await fingerprint();
       second.forEach((x,k)=>{assert.notEqual(x.combo,first[k].combo,first[k].id+' '+level);assert.equal(x.qs.some(q=>first[k].qs.includes(q)),false)});
-      await act('assignment-leave').click();await act('home').first().click();
+      await act('assignment-leave').click();await act('home',':visible').first().click();
     }
     const before=await checksum();
     const target=width===390?0:4;

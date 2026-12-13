@@ -4,6 +4,8 @@ import {fileURLToPath} from 'node:url';
 const base=fileURLToPath(new URL('.',import.meta.url));
 const checks=[
  ['verify-training.mjs',{}],
+ ['verify-two-entry-ui.mjs',{}],
+ ['verify-assignment-test.mjs',{}],
  ['verify-calendar-iq-advanced.mjs',{}],
  ['verify-advanced-field-content.mjs',{}],
  ['verify-radio-advanced.mjs',{}],
