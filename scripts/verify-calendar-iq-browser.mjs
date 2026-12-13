@@ -58,7 +58,8 @@ try{
         });
         await page.reload();
         for(const event of ['weekday','iq']){
-          await page.locator('nav button[data-action=mission]:visible').first().click();
+          if(await page.locator('#app').getAttribute('data-page')!=='home')await page.locator('nav button[data-action=home]:visible').first().click();
+          await page.locator('.command-entry[data-action=mission]').click();
           await page.locator('.mission-card[data-event="'+event+'"]').click();
           const stages=page.locator('button[data-action=brief-open][data-event="'+event+'"]');
           assert.equal(await stages.count(),5);

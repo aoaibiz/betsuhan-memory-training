@@ -83,7 +83,8 @@ try{
     const action=(a,s='')=>page.locator('button[data-action="'+a+'"]'+s);
     const stageButton=(kind,suffix)=>action('brief-open','[data-stage="memory-'+kind+'-'+suffix+'"]');
     const startFromMenu=async(kind)=>{
-      await page.locator('nav button[data-action="mission"]:visible').first().click();
+      if(await page.locator('#app').getAttribute('data-page')!=='home')await page.locator('nav button[data-action=home]:visible').first().click();
+      await page.locator('.command-entry[data-action=mission]').click();
       await page.locator('.mission-card[data-event="memory"]').click();
       await page.locator('.genre-card[data-group="'+kind+'"]').click();
     };
@@ -121,7 +122,7 @@ try{
       await startFromMenu(kind);
       assert.equal(await page.locator('.ranked-stages [data-action=brief-open]').count(),5);
       assert.deepEqual(await page.locator('.ranked-stages [data-action=brief-open]').evaluateAll(items=>items.map(item=>item.dataset.stage.split('-').at(-1))),['10','5','2','expert','master']);
-      assert.equal(await page.locator('.memory-practice [data-action=brief-open]').count(),2);
+      assert.equal(await page.locator('.memory-practice [data-action=brief-open]').count(),0);
       assert.equal(await stageButton(kind,'expert').isEnabled(),true);
       assert.equal(await stageButton(kind,'master').isDisabled(),true);
       await startExpert(kind);

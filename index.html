@@ -119,18 +119,19 @@ svg.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;str
 /* 司令室 */
 .hero-body{padding-top:38px}
 .board-h{font-size:20px;letter-spacing:.04em;font-family:var(--mincho)}
-.hero-grid{display:grid;gap:20px;margin-top:16px}
-@media(min-width:1024px){.hero-grid{grid-template-columns:1fr 300px;align-items:stretch}}
-.ringbox{display:flex;align-items:center;gap:20px}
-@media(max-width:1023px){.ringbox{flex-direction:column;align-items:stretch}.ringbox .ring{margin:0 auto}.ringbox .btn{width:100%}}
-.ring{width:128px;height:128px;flex:none}
-.ring .bgc{stroke:var(--sand-dk)}
-.ring .fgc{stroke:var(--ai);transition:stroke-dashoffset var(--m-screen) var(--ease-out)}
-.ring text{fill:var(--sumi);font-size:20px;font-weight:800}
-.ring .sub{font-size:10px;fill:var(--sumi-2);font-weight:400}
-.rtitle{font-size:18px;font-family:var(--mincho);letter-spacing:.04em}
-.rsub{color:var(--sumi-2);font-size:13px;margin:4px 0 14px}
-.sumcard .btnwrap{margin-top:14px}
+.command-entries{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:16px}
+@media(min-width:700px){.command-entries{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}}
+.command-entry{display:flex;align-items:center;gap:14px;min-height:88px;width:100%;padding:16px;text-align:left;border:1px solid var(--hair-2);border-radius:var(--r-card);background:var(--washi-card);color:var(--sumi)}
+.command-entry>svg{flex:none;width:26px;height:26px;color:var(--brass-lt)}
+.command-entry>span:nth-child(2){display:grid;gap:3px;min-width:0}
+.command-entry strong{font:700 clamp(17px,3vw,22px)/1.4 var(--mincho)}
+.command-entry small,.assignment-intro{color:var(--sumi-2);font-size:14px;line-height:1.5}
+.command-entry .arr{flex:none;margin-left:auto;color:var(--brass-lt)}
+.command-entry:hover{border-color:var(--brass-lt)}
+.command-progress{color:var(--sumi-2);font-size:13px;margin:14px 0 0}
+.assignment-intro{margin:10px 0 20px}
+.assignment-levels .stage{min-height:62px}
+.assignment-levels .stage:hover{border-color:var(--brass-lt)}
 
 /* 任務 */
 .modhead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
@@ -425,8 +426,6 @@ h1,h2,h3,.kv>b,.kv>span,.note,.brief dd,td{
 .btn-pri:not(:disabled):active{background:#2f4661;color:#fff}
 .paper{background:#191f29}
 .toast{background:#e7d9bc;color:#1d1b18}
-.memory-practice summary{cursor:pointer;color:var(--brass-lt);padding:12px 0;min-height:44px}
-.memory-practice[open] summary{margin-bottom:10px}
 .mission-head h1,.cat-title{color:var(--sumi)}
 .mission-head .en,.mission-back,.mission-card-foot{color:var(--brass-lt)}
 .mission-card,.genre-card{background:#191f29;color:var(--sumi);border-color:var(--hair)}
@@ -959,7 +958,7 @@ function wdResult(){
 }
 function wdRecordPanel(){
   if(!WD_LEVELS.some((_,i)=>wdStats[i]))return '';
-  return '<div class="card rectable"><table><thead><tr><th>ステージ</th><th>区分</th><th>初見ベスト</th><th>状態</th></tr></thead><tbody>'+WD_LEVELS.map((l,i)=>{const r=wdStats[i];return '<tr><td>'+esc('曜日当て・'+l.name.split('：')[0])+'</td><td>'+(r?'自由訓練':'—')+'</td><td>'+(r?.best!=null?r.best+' / 5':'—')+'</td><td>'+(r?.cleared?(r.freshClear?'クリア':'旧版クリア'):r?'開始済み':wdUnlocked(i)?'未挑戦':'未解放')+'</td></tr>'}).join('')+'</tbody></table></div>';
+  return '<div class="card rectable"><table><thead><tr><th>ステージ</th><th>区分</th><th>初見ベスト</th><th>状態</th></tr></thead><tbody>'+WD_LEVELS.map((l,i)=>{const r=wdStats[i];return '<tr><td>'+esc('曜日当て・'+l.name.split('：')[0])+'</td><td>'+(r?'個別任務':'—')+'</td><td>'+(r?.best!=null?r.best+' / 5':'—')+'</td><td>'+(r?.cleared?(r.freshClear?'クリア':'旧版クリア'):r?'開始済み':wdUnlocked(i)?'未挑戦':'未解放')+'</td></tr>'}).join('')+'</tbody></table></div>';
 }
 
 
@@ -1243,11 +1242,11 @@ const EVENTS=[
   panel(){
    const ss=MISSIONS[0].stages,tgt=continueStage(MISSIONS[0]),played=s=>{const r=stageRecord(s.id);return !!(r.seen||r.cleared)};
    if(!ss.some(played)&&!store.records.length&&!store.exams.length)return '';
-   const rows=ss.filter(s=>played(s)||s===tgt).map(s=>{const r=stageRecord(s.id),p=played(s);return '<tr><td>'+esc(MODULES[s.kind].name+'・'+memoryLevelName(s,s.duration))+'</td><td>'+(p?'自由訓練':'—')+'</td><td>'+(r.best!=null?(s.hard?Math.round(r.best*s.hard.questions/100)+' / '+s.hard.questions:bestText(s.kind,r.best)):'—')+'</td><td>'+(r.cleared?(r.freshClear?'クリア':'旧版クリア'):p?'開始済み':'未挑戦')+'</td></tr>'}).join('');
+   const rows=ss.filter(s=>played(s)||s===tgt).map(s=>{const r=stageRecord(s.id),p=played(s);return '<tr><td>'+esc(MODULES[s.kind].name+'・'+memoryLevelName(s,s.duration))+'</td><td>'+(p?(memoryPractice(s)?'旧版の記録':'個別任務'):'—')+'</td><td>'+(r.best!=null?(s.hard?Math.round(r.best*s.hard.questions/100)+' / '+s.hard.questions:bestText(s.kind,r.best)):'—')+'</td><td>'+(r.cleared?(r.freshClear?'クリア':'旧版クリア'):p?'開始済み':'未挑戦')+'</td></tr>'}).join('');
    const exam=DURATIONS.filter(d=>store.examStats[d]).map(d=>{const a=store.examStats[d];return kv(d+'秒','ベスト '+(a.best??'—')+'点・直近 '+(a.last?a.last.pct+'点（'+rank(a.last.pct)+'）':'—'))}).join('');
    const free=KEYS.flatMap(k=>DURATIONS.filter(d=>store.stats[k+':'+d]).map(d=>{const a=store.stats[k+':'+d];return kv(esc(MODULES[k].name)+'・'+d+'秒','ベスト '+(a.best??'—')+'点・直近 '+(a.last?a.last.pct+'点'+(a.last.retry?'（復習）':''):'—')+'・'+(a.count??0)+'回')})).join('');
    const recs=[...store.records].reverse().slice(0,10).map(r=>kv(esc(MODULES[r.kind]?.name??r.kind)+'・'+(memoryStage(r.stageId)?.hard?.name??r.duration+'秒'),dateFmt(r.at)+'　'+r.pct+'点'+(r.retry?'（復習）':''))).join('');
-   return (rows?'<div class="card rectable"><table><thead><tr><th>ステージ</th><th>区分</th><th>初見ベスト</th><th>状態</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'')+(exam?'<div class="card"><p class="subcap">配属審査</p>'+exam+'</div>':'')+(free?'<div class="card"><p class="subcap">種目別の直近・自己ベスト</p>'+free+'</div>':'')+(recs?'<div class="card"><p class="subcap">最近の訓練</p>'+recs+'</div>':'');
+   return (rows?'<div class="card rectable"><table><thead><tr><th>ステージ</th><th>区分</th><th>初見ベスト</th><th>状態</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'')+(exam?'<div class="card"><p class="subcap">旧・視覚記憶の総合記録</p>'+exam+'</div>':'')+(free?'<div class="card"><p class="subcap">種目別の直近・自己ベスト</p>'+free+'</div>':'')+(recs?'<div class="card"><p class="subcap">最近の訓練</p>'+recs+'</div>':'');
   }},
  {id:'weekday',file:'02',name:'曜日当て',en:'CALENDAR INTELLIGENCE',lead:'日付から曜日を暗算。月コードから、月や年をまたぐ日付の推理まで。',flow:FLOW_PLAIN,
   card:{image:'assets/mission-weekday.webp',summary:'生年月日の曜日や、指定日から前後した曜日を暗算する',meta:'全'+WD_LEVELS.length+'ステージ'},
@@ -1274,23 +1273,20 @@ function lastEventId(){const v=read(LAST_KEY,null);return v&&typeof v==='object'
 function markLast(id,stage){write(LAST_KEY,{id,stage,at:Date.now()})}
 function resumeTarget(){const last=lastEventId(),order=last?[evOf(last),...EVENTS.filter(e=>e.id!==last)]:EVENTS;for(const ev of order){const n=ev.next();if(n)return{ev,n}}return null}
 const totals=()=>EVENTS.reduce((a,e)=>{const p=e.progress();a.done+=p.done;a.total+=p.total;return a},{done:0,total:0});
-function modeRows(){
-  const f=EVENTS.filter(e=>e.free),x=EVENTS.filter(e=>e.exam);
-  const row=(e,o,label,icon,multi)=>'<button class="rowbtn" data-action="enter" data-event="'+esc(e.id)+'" data-page="'+esc(o.page)+'">'+icon+'<span><b>'+label+(multi?'・'+esc(e.name):'')+'</b>'+(o.note?'<small>'+esc(o.note)+'</small>':'')+'</span><span class="arr" aria-hidden="true">→</span></button>';
-  return f.map(e=>row(e,e.free,'自由訓練',IC.mission,f.length>1)).join('')+x.map(e=>row(e,e.exam,'配属審査',IC.records,x.length>1)).join('');
-}
 function homeHub(){
-  const go=resumeTarget(),started=!!lastEventId()||EVENTS.some(e=>e.progress().done>0),t=totals();
-  const off=(314*(1-(t.total?t.done/t.total:0))).toFixed(1);
-  const recent=EVENTS.map(e=>e.recent()).filter(Boolean).sort((a,b)=>b.at-a.at)[0];
-  const last=store.exams[store.exams.length-1],after=go&&go.ev.after?go.ev.after(go.n.id):null;
-  const cta=go?(started?btn('続きから再開する','event-start',true,'data-event="'+esc(go.ev.id)+'" data-stage="'+esc(go.n.id)+'"'):btn('最初の任務を選ぶ','mission',true)):btn('任務を確認','mission',true);
-  const resume=go?'<h3 class="rtitle">'+nb(esc(go.ev.name)+'任務・')+nb(esc(go.n.title))+'</h3><p class="rsub">'+nbParts((go.n.seen?'前回：':'')+go.n.detail)+'</p>':'<h3 class="rtitle">全ステージをクリア</h3><p class="rsub"></p>';
+  const t=totals();
+  const entry=(action,title,desc,icon)=>'<button class="command-entry" data-action="'+action+'">'+icon+'<span><strong>'+title+'</strong><small>'+desc+'</small></span><span class="arr" aria-hidden="true">→</span></button>';
   return '<section class="screen" aria-labelledby="h-home"><div class="hero"><img src="assets/world-command.webp" alt="地下司令室の世界地図と机上の機密書類" width="1440" height="810" fetchpriority="high" decoding="async"><div class="veil"></div><div class="htext"><p class="en">SPECIAL ASSIGNMENT DIVISION</p><h1 id="h-home">別班配属テスト</h1></div></div>'
-   +'<div class="hero-body"><p class="eyebrow">司令室</p><h2 class="board-h">今日の作戦ボード</h2><div class="hero-grid"><div class="card"><div class="ringbox"><svg class="ring" viewBox="0 0 120 120" role="img" aria-label="進捗 '+t.total+'ユニット中 '+t.done+' クリア"><circle class="bgc" cx="60" cy="60" r="50" fill="none" stroke-width="6"/><circle class="fgc" cx="60" cy="60" r="50" fill="none" stroke-width="6" stroke-dasharray="314" stroke-dashoffset="'+off+'" transform="rotate(-90 60 60)"/><text x="60" y="60" text-anchor="middle">'+t.done+' / '+t.total+'</text><text class="sub" x="60" y="80" text-anchor="middle">クリア</text></svg><div><div>'+resume+'</div><div class="resume-action">'+cta+'</div></div></div></div>'
-   +'<div class="card" aria-label="進捗の内訳">'+kv('残りステージ',String(t.total-t.done))+(after?kv('次の解放まで','あと 1 クリア')+kv('次の解放',esc(after)):'')+kv('配属審査',last?esc(rank(last.pct))+'・'+last.pct+'点':'未受験')+'</div></div>'
-   +'<div class="sec"><h2>訓練と審査</h2><div class="grid grid2">'+modeRows()+'</div></div>'
-   +'<div class="sec"><h2>記録の要約</h2><div class="card sumcard">'+kv('クリア',t.done+' / '+t.total)+EVENTS.map(e=>{const p=e.progress();return kv(esc(e.name)+'任務',p.done+' / '+p.total,' data-event="'+esc(e.id)+'"')}).join('')+kv('直近の審査票',recent?esc(recent.text):'まだありません')+'<div class="btnwrap">'+btn('記録を開く','records')+'</div></div></div></div></section>';
+   +'<div class="hero-body"><p class="eyebrow">司令室</p><h2 class="board-h">どちらに進む？</h2><div class="command-entries" data-testid="command-entries">'
+   +entry('mission','個別任務','1つのファイルを選び、レベル別に挑戦。',IC.mission)
+   +entry('exam-menu','配属テスト','全6ファイルから各2問。合計12問の総合テスト。',IC.records)
+   +'</div><p class="command-progress">個別任務の合格：'+t.done+' / '+t.total+'</p></div></section>';
+}
+function assignmentLevelMenu(){
+  const back='<button class="mission-back" data-action="home">‹ <span>司令室へ</span></button>';
+  return '<section class="screen mission-screen" aria-labelledby="h-mis" data-testid="assignment-level-menu">'+missionHeading('ASSIGNMENT TEST','配属テスト',back)
+   +'<p class="assignment-intro">難易度を選択。全6ファイルから各2問がランダムに出ます。</p><div class="grid stages assignment-levels">'
+   +FIELD_LEVELS.map((title,i)=>'<button class="stage" data-action="start-assignment-test" data-level="'+i+'"><span class="no">'+(i+1)+'</span><span class="stx"><b>'+esc(title)+'</b></span><span class="st">全12問 →</span></button>').join('')+'</div></section>';
 }
 const stageRow=(e,nextId)=>(s,i)=>'<button class="stage '+esc(s.status)+(s.id===nextId?' is-next':'')+'" data-action="brief-open" data-event="'+esc(e.id)+'" data-stage="'+esc(s.id)+'"'+(s.status==='locked'?' disabled':'')+'><span class="no">'+(i+1)+'</span><span class="stx"><b>'+esc(s.title)+'</b><small>'+esc(s.sub)+'</small></span><span class="st'+(s.status==='cleared'?' done':'')+'">'+(s.id===nextId?(s.status==='attempted'?'再挑戦 →':'次の挑戦 →'):STATUS_LABEL(s.status))+'</span></button>';
 function missionHeading(label,title,crumb=''){
@@ -1303,15 +1299,14 @@ function missionCard(e){
 }
 function stagesPage(){
   const e=evOf(state.menuEvent),group=state.menuGroup;
-  if(!e)return '<section class="screen mission-screen" aria-labelledby="h-mis">'+missionHeading('MISSION ARCHIVE','任務を選ぶ')+'<div class="mission-cards">'+EVENTS.map(missionCard).join('')+'</div></section>';
+  if(!e)return '<section class="screen mission-screen" aria-labelledby="h-mis">'+missionHeading('MISSION ARCHIVE','個別任務','<button class="mission-back" data-action="home">‹ <span>司令室へ</span></button>')+'<div class="mission-cards">'+EVENTS.map(missionCard).join('')+'</div></section>';
   const groups=Object.values(e.stages().reduce((a,s)=>{const k=s.group??'';if(!a[k])a[k]={id:k,name:s.groupName,items:[]};a[k].items.push(s);return a},Object.create(null)));
   const track=groups.find(g=>g.id===group)||(!groups.some(g=>g.id)?groups[0]:null);
   const back=track?.id?missionBack('ジャンル選択へ','data-event="'+esc(e.id)+'"'):missionBack('任務一覧へ');
   let body='';
   if(track){
-    const ranked=track.items.filter(s=>!s.practice),practice=track.items.filter(s=>s.practice),next=ranked.find(s=>s.status==='ready'||s.status==='attempted');
-    const training=practice.length?'<details class="sec memory-practice"><summary>追加練習（入門・実戦）</summary><div class="grid stages">'+practice.map(stageRow(e)).join('')+'</div></details>':'';
-    body='<p class="mission-kicker">'+(next?'次の挑戦：'+esc(next.title):'全ステージ合格')+'</p><div class="grid stages ranked-stages">'+ranked.map(stageRow(e,next?.id)).join('')+'</div>'+training+'<div class="brief-slot" id="brief-'+esc(e.id)+'"></div>'+(e.extra?'<div class="sec">'+e.extra()+'</div>':'');
+    const ranked=track.items.filter(s=>!s.practice),next=ranked.find(s=>s.status==='ready'||s.status==='attempted');
+    body='<p class="mission-kicker">'+(next?'次の挑戦：'+esc(next.title):'全ステージ合格')+'</p><div class="grid stages ranked-stages">'+ranked.map(stageRow(e,next?.id)).join('')+'</div><div class="brief-slot" id="brief-'+esc(e.id)+'"></div>'+(e.extra?'<div class="sec">'+e.extra()+'</div>':'');
   }else{
     body='<div class="mission-genres">'+groups.map(g=>{const ranked=g.items.filter(s=>!s.practice),done=ranked.filter(s=>s.status==='cleared').length;const k=MODULES[g.id];return '<button class="genre-card paper" data-action="mission" data-event="'+esc(e.id)+'" data-group="'+esc(g.id)+'"><span class="genre-icon" aria-hidden="true">'+(k?iconImg(k.icon):IC.mission)+'</span><span class="genre-info"><b>'+esc(g.name)+'</b>'+(k?'<small>'+esc(k.desc)+'</small>':'')+'<small class="genre-count">'+done+'/'+ranked.length+' 合格</small></span><span class="mission-arrow" aria-hidden="true">→</span></button>'}).join('')+'</div>';
   }
@@ -1322,7 +1317,7 @@ function showMissions(id,group){
 }
 function briefHTML(e,s){
   const b=s.brief||{name:e.name,rows:[['内容',esc(e.lead)]]};
-  return '<div class="brief" role="region" aria-label="任務指令"><p class="en">BRIEF — 取扱注意</p><h3 tabindex="-1">'+nb(esc(b.name))+nb('・'+esc(s.title))+'</h3><dl>'+b.rows.map(([t,d])=>'<dt>'+t+'</dt><dd>'+d+'</dd>').join('')+'<dt>区分</dt><dd>自由訓練</dd></dl><div class="btnrow">'+btn('この任務を開始する','event-start',true,'data-event="'+esc(e.id)+'" data-stage="'+esc(s.id)+'"')+btn('閉じる','brief-close')+'</div></div>';
+  return '<div class="brief" role="region" aria-label="任務指令"><p class="en">BRIEF — 取扱注意</p><h3 tabindex="-1">'+nb(esc(b.name))+nb('・'+esc(s.title))+'</h3><dl>'+b.rows.map(([t,d])=>'<dt>'+t+'</dt><dd>'+d+'</dd>').join('')+'</dl><div class="btnrow">'+btn('この任務を開始する','event-start',true,'data-event="'+esc(e.id)+'" data-stage="'+esc(s.id)+'"')+btn('閉じる','brief-close')+'</div></div>';
 }
 function openBrief(b){
   const e=evOf(b.dataset.event);if(!e)return;const s=e.stages().find(x=>String(x.id)===b.dataset.stage);if(!s||s.status==='locked')return;
@@ -1459,9 +1454,9 @@ function examResult(){
    +'<div class="sec">'+btn('成績を確認','records',true,'','btn-wide')+'<div class="btnrow center">'+btn('新規の配属試験','exam-menu')+btn('メニューに戻る','home',false,'','btn-quiet')+'</div></div></section>';
 }
 function dateFmt(t){try{return new Intl.DateTimeFormat('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(t))}catch(e){return ''}}
-const NAV=[['home','司令室',IC.home],['mission','任務',IC.mission],['records','記録',IC.records]];
-const NAV_OF={'assignment-result':'home',home:'home',stages:'mission',training:'mission','exam-menu':'mission',result:'mission','exam-result':'mission','weekday-result':'mission','iq-result':'mission',records:'records'};
-const TITLES={'assignment-question':'配属テスト','assignment-next':'配属テスト','assignment-result':'配属テスト結果',home:'司令室',stages:'任務を選ぶ',brief:'任務指令',stage:'証拠観察室',question:'報告室',result:'審査結果','exam-result':'配属判定',training:'自由訓練','exam-menu':'配属審査',records:'記録','weekday-play':'日付照合室','weekday-result':'照合報告','iq-play':'推理任務','iq-result':'推理審査','field-play':'任務遂行中','field-result':'任務審査'};
+const NAV=[['home','司令室',IC.home],['records','記録',IC.records]];
+const NAV_OF={'assignment-result':'home',home:'home',stages:'home',training:'home','exam-menu':'home',result:'home','exam-result':'home','weekday-result':'home','iq-result':'home',records:'records'};
+const TITLES={'assignment-question':'配属テスト','assignment-next':'配属テスト','assignment-result':'配属テスト結果',home:'司令室',stages:'個別任務',brief:'任務指令',stage:'証拠観察室',question:'報告室',result:'審査結果','exam-result':'配属判定',training:'自由訓練','exam-menu':'配属テスト',records:'記録','weekday-play':'日付照合室','weekday-result':'照合報告','iq-play':'推理任務','iq-result':'推理審査','field-play':'任務遂行中','field-result':'任務審査'};
 function shell(inner,page){
   const cur=NAV_OF[page]||'home',t=totals(),nav=cls=>NAV.map(([a,n,i])=>'<button class="'+cls+'" data-action="'+a+'"'+(a===cur?' aria-current="page"':'')+'>'+i+'<span>'+n+'</span></button>').join('');
   return '<div class="shell"><aside class="sidebar" aria-label="主ナビゲーション"><div class="brand"><div class="seal" aria-hidden="true">別</div><b>別班配属テスト</b><span>SPECIAL ASSIGNMENT DIVISION</span></div><nav>'+nav('navbtn')+'</nav><div class="side-foot">記録 '+t.done+' / '+t.total+' クリア<span class="bgm-state" data-bgm-state hidden></span></div></aside><main class="main"><div class="wrap">'+inner+'</div></main></div><nav class="tabbar" aria-label="主ナビゲーション">'+nav('tab')+'</nav>';
@@ -1481,7 +1476,7 @@ function render(){
     case 'weekday-result':if(dossierFor===wd)inner=wdResult();else{inner=wdStamp();layer='ura'}break;
     case 'home':inner=homeHub();break;
     case 'stages':inner=stagesPage();break;
-    case 'exam-menu':inner=menu(true);break;
+    case 'exam-menu':inner=assignmentLevelMenu();break;
     case 'training':inner=menu(false);break;
     case 'brief':inner=brief();layer='ura';break;
     case 'stage':inner=stage();layer='ura';break;
@@ -1517,7 +1512,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('button[data-action]')
  case 'mission':showMissions(b.dataset.event,b.dataset.group);break;
  case 'home':exitCampaign();setPage('home');break;
  case 'leave':if(isVisibleStage())interrupt();leave();break;
- case 'exam-menu':exitCampaign();setPage('exam-menu');break;
+ case 'exam-menu':exitCampaign();setPage('exam-menu');document.getElementById('h-mis')?.focus({preventScroll:true});break;
  case 'training':exitCampaign();setPage('training');break;
  case 'records':exitCampaign();setPage('records');break;
  case 'duration':if(!DURATIONS.includes(+b.dataset.value))break;state.duration=+b.dataset.value;prefs.duration=state.duration;write(PREF,prefs);render();break;

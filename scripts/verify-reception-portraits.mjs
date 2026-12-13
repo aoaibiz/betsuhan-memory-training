@@ -52,7 +52,8 @@ try{
     const btn=(a)=>page.locator('button[data-action='+a+']');
     const portrait=page.locator('.field-face');
     const go=async(level=0)=>{
-     await page.locator('nav button[data-action=mission]:visible').first().click();
+     if(await page.locator('#app').getAttribute('data-page')!=='home')await page.locator('nav button[data-action=home]:visible').first().click();
+     await page.locator('.command-entry[data-action=mission]').click();
      await page.locator('.mission-card[data-event=reception]').click();
      await page.locator('button[data-action=brief-open][data-stage="'+level+'"]').click();
      await page.locator('button[data-action=event-start][data-stage="'+level+'"]').click();
@@ -124,7 +125,8 @@ try{
     await fault.goto(base);
     await fault.waitForFunction(()=>!!window.BetsuhanMissionContent);
     await fault.evaluate(v=>localStorage.setItem(fieldKey('reception','records'),v),before);
-    await fault.locator('nav button[data-action=mission]:visible').first().click();
+    if(await fault.locator('#app').getAttribute('data-page')!=='home')await fault.locator('nav button[data-action=home]:visible').first().click();
+    await fault.locator('.command-entry[data-action=mission]').click();
     await fault.locator('.mission-card[data-event=reception]').click();
     await fault.locator('button[data-action=brief-open][data-stage="0"]').click();
     await fault.locator('button[data-action=event-start][data-stage="0"]').click();

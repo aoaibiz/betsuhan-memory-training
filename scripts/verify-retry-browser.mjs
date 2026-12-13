@@ -41,7 +41,8 @@ try {
     await bounds(page);
   };
   const start=async(page,event,id)=>{
-    await page.locator('nav button[data-action="mission"]:visible').first().click();
+    if(await page.locator('#app').getAttribute('data-page')!=='home')await page.locator('nav button[data-action=home]:visible').first().click();
+    await page.locator('.command-entry[data-action=mission]').click();
     assert.deepEqual(await page.locator('.mission-card').evaluateAll(nodes=>nodes.map(n=>n.dataset.event)),['memory','weekday','iq','reception','radio','mental'],'Add browser freshness/entry coverage before introducing another card');
     assert.equal(await action(page,'brief-open').count(),0);
     await page.locator('.mission-card img').evaluateAll(imgs=>Promise.all(imgs.map(i=>i.decode())));
@@ -52,8 +53,7 @@ try {
       assert.equal(await action(page,'brief-open').count(),0);
       await page.locator('.genre-card[data-group="'+id.split('-')[1]+'"]').click();
       assert.equal(await page.locator('.ranked-stages [data-action=brief-open]').count(),5);
-      assert.equal(await page.locator('.memory-practice [data-action=brief-open]').count(),2);
-      if(id.endsWith('-20')||id.endsWith('-3'))await page.locator('.memory-practice summary').click();
+      assert.equal(await page.locator('.memory-practice [data-action=brief-open]').count(),0);
     } else assert.equal(await action(page,'brief-open').count(),5);
     await bounds(page);
     await page.locator('button[data-action="brief-open"][data-event="'+event+'"][data-stage="'+id+'"]').click();
@@ -121,7 +121,7 @@ try {
     const errors=[];page.on('pageerror',err=>errors.push(err.message));
     await page.clock.install();
     await page.goto(base);
-    await start(page,'memory','memory-instant-20');
+    await start(page,'memory','memory-instant-10');
     const board1=await memoryBoard(page);
     await failMemory(page);
     await bounds(page);
@@ -141,22 +141,21 @@ try {
     const board3=await memoryBoard(page);
     assert.notEqual(board3,board1);assert.notEqual(board3,board2);
     await page.reload();
-    await start(page,'memory','memory-instant-20');
+    await start(page,'memory','memory-instant-10');
     const board4=await memoryBoard(page);
     assert.ok(![board1,board2,board3].includes(board4));
     await passMemory(page,board4);
     await report(page);await expectOutcome(page,'合格');await bounds(page);
     assert.equal(await page.getByRole('button',{name:'次のステージへ',exact:true}).count(),1);
     const memNext=page.getByRole('button',{name:'次のステージへ',exact:true});
-    assert.equal(await memNext.getAttribute('data-stage'),'memory-instant-10');
+    assert.equal(await memNext.getAttribute('data-stage'),'memory-instant-5');
     await page.getByRole('button',{name:'難易度選択へ'}).click();
 
-    assert.equal(await page.locator('[data-stage="memory-instant-10"]').isEnabled(),true);
-    assert.equal(await page.locator('[data-stage="memory-instant-5"]').isDisabled(),true);
-    assert.equal(await page.locator('.ranked-stages .stage.is-next').getAttribute('data-stage'),'memory-instant-10');
-    assert.equal(await page.locator('.memory-practice').getAttribute('open'),null);
-    await page.locator('.memory-practice summary').click();
-    assert.match(await page.locator('[data-stage="memory-instant-20"]').innerText(),/合格/);
+    assert.match(await page.locator('[data-stage="memory-instant-10"]').innerText(),/合格/);
+    assert.equal(await page.locator('[data-stage="memory-instant-5"]').isEnabled(),true);
+    assert.equal(await page.locator('[data-stage="memory-instant-2"]').isDisabled(),true);
+    assert.equal(await page.locator('.ranked-stages .stage.is-next').getAttribute('data-stage'),'memory-instant-5');
+    assert.equal(await page.locator('[data-stage="memory-instant-20"]').count(),0);
     await page.getByRole('button',{name:'ジャンル選択へ'}).click();
     assert.equal(await page.locator('.genre-card').count(),4);
     await page.getByRole('button',{name:'任務一覧へ'}).click();

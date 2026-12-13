@@ -44,7 +44,8 @@ try{
       assert.equal(m.call.gesture,true);assert.equal(m.volume,0.3);assert.equal(m.paused,false);assert.equal(m.loop,false);await unchanged();
     };
     const select=async(event,id,group)=>{
-      await nav('mission').click();
+      if(await page.locator('#app').getAttribute('data-page')!=='home')await nav('home').click();
+      await action('mission','.command-entry').click();
       await page.locator('.mission-card[data-event="'+event+'"]').click();
       if(group)await page.locator('.genre-card[data-group="'+group+'"]').click();
       await action('brief-open','[data-stage="'+id+'"]').click();
@@ -56,7 +57,7 @@ try{
     await page.goto(base);await silent();
     assert.equal(await nav('settings').count(),0);
     for(const kind of ['instant','layout','cipher','change']){
-      await select('memory','memory-'+kind+'-20',kind);
+      await select('memory','memory-'+kind+'-10',kind);
       await action('observe').click();
       await page.waitForFunction(()=>document.querySelector('#app').dataset.page==='stage');
       await unchanged();
@@ -86,18 +87,11 @@ try{
     await action('event-start','[data-event="iq"][data-stage="0"]').click();await started();
     await action('iq-leave').click();await silent();
     await nav('home').click();
-    await action('event-start','[data-event="iq"][data-stage="0"]').click();await started();
-    await action('iq-leave').click();await silent();
-    await nav('home').click();
-    await action('enter','[data-page="training"]').click();await silent();
-    await action('train','[data-kind="layout"]').click();await started();
-    await action('leave').click();await silent();
-    await action('enter','[data-page="exam-menu"]').click();await silent();
-    await action('exam-start').click();await started();
-    await action('leave').click();await silent();
+    await action('exam-menu','.command-entry').click();await silent();
+    assert.equal(await action('start-assignment-test').count(),5);
     for(const id of ['reception','radio','mental']){await select(id,'0');await action('field-leave').click();await silent()}
     assert.deepEqual(errors,[]);
-    console.log(width+'px: '+plays+' real plays; all mission starts, memory interruption/restart, weekday next, IQ retry/resume, free, exam, volume and stops');
+    console.log(width+'px: '+plays+' real plays; all mission starts, memory interruption/restart, weekday next, IQ retry, opening test menu without sound, volume and stops');
     await page.close();
   }
 }finally{await browser?.close();server.close()}

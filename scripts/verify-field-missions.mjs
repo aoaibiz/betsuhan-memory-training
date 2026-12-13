@@ -36,7 +36,8 @@ try{
   });
   const action=(a,s='')=>page.locator('button[data-action="'+a+'"]'+s);
   const go=async(id,n=0)=>{
-   await page.locator('nav button[data-action=mission]:visible').first().click();
+   if(await page.locator('#app').getAttribute('data-page')!=='home')await page.locator('nav button[data-action=home]:visible').first().click();
+   await page.locator('.command-entry[data-action=mission]').click();
    await page.locator('.mission-card[data-event="'+id+'"]').click();
    await action('brief-open','[data-stage="'+n+'"]').click();
    await action('event-start','[data-stage="'+n+'"]').click();
@@ -89,7 +90,8 @@ try{
   const legacy={'betsuhan-v2-stage-progress':{'memory-instant-20':{cleared:true,freshClear:true,best:100}},'betsuhan-v1-prefs':{duration:3,bgmVolume:.3}};
   await page.evaluate(d=>Object.entries(d).forEach(([k,v])=>localStorage.setItem(k,JSON.stringify(v))),legacy);
   await page.reload();
-  await page.locator('nav button[data-action=mission]:visible').first().click();
+  if(await page.locator('#app').getAttribute('data-page')!=='home')await page.locator('nav button[data-action=home]:visible').first().click();
+  await page.locator('.command-entry[data-action=mission]').click();
   assert.deepEqual(await page.locator('.mission-card').evaluateAll(a=>a.map(x=>x.dataset.event)),['memory','weekday','iq','reception','radio','mental']);
   await page.locator('.mission-card img').evaluateAll(a=>Promise.all(a.map(i=>i.decode())));
   if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/field-missions-'+width+'.png',fullPage:true});
