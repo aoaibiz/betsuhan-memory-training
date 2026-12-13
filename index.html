@@ -373,7 +373,7 @@ button.ai-review-target{background:#f7ecd6;color:#58401f;border-color:#ad9366;}
 .field-person p,.field-tape p{line-height:1.7;overflow-wrap:break-word}
 .field-person .qtext{margin:.35em 0}
 .field-number{display:grid;gap:.6rem;max-width:320px}
-.field-number input{font:inherit;font-size:1.125rem;min-height:46px;background:#fffaf0;color:#252018;border:1px solid #867354;border-radius:8px;padding:8px 12px}
+.field-number input{width:100%;min-width:0;box-sizing:border-box;font:inherit;font-size:1.125rem;min-height:46px;background:#fffaf0;color:#252018;border:1px solid #867354;border-radius:8px;padding:8px 12px}
 .field-input-error{margin:0;color:#8b3028}
 .field-tape{margin:1em 0 0}
 .field-tape summary{cursor:pointer;padding:10px 0}
@@ -1498,7 +1498,7 @@ function fieldPlay(){
  }else if(phase==='audio-error'){
   body='<h2 class="qtext" tabindex="-1" data-field-focus>日本語の音声を再生できませんでした</h2><p>この回は採点しません。</p>'+btn(assignment?'配属テストを最初からやり直す':'新しい音声で再挑戦','event-start',true,'data-event="radio" data-stage="'+r.level+'"');
  }else if(phase==='interrupted'){
-  body='<h2 class="qtext" tabindex="-1" data-field-focus>任務が中断されました</h2><p>見聞きした問題は採点しません。</p>'+btn('新しい問題で再挑戦','event-start',true,'data-event="'+cfg.id+'" data-stage="'+r.level+'"');
+  body='<h2 class="qtext" tabindex="-1" data-field-focus>任務が中断されました</h2><p>見聞きした問題は採点しません。</p>'+btn(assignment?'配属テストを最初からやり直す':'新しい問題で再挑戦','event-start',true,'data-event="'+cfg.id+'" data-stage="'+r.level+'"');
  }else{
   const q=pack.questions[r.answers.length];
   body='<p class="qcount">問 '+(r.answers.length+1)+' / '+pack.questions.length+'</p>'+(q.face?fieldFace(q.face):'')+fieldPrompt(q)+

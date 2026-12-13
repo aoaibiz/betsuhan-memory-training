@@ -74,7 +74,9 @@ try{
    for(const width of [390,1440]){
     const page=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});
     const errors=[];page.on('pageerror',err=>errors.push(err.message));
-    await page.clock.install();
+    const epoch=new Date('2026-12-13T00:00:00Z');
+    await page.clock.install({time:epoch});
+    await page.clock.pauseAt(new Date(+epoch+1000));
     await page.addInitScript(({variants})=>{
       const key='betsuhan-v2-stage-progress';
       if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(Object.fromEntries(variants.map(kind=>['memory-'+kind+'-2',{cleared:true,freshClear:true,best:100}]))));
@@ -92,18 +94,27 @@ try{
       await stageButton(kind,'expert').click();
       await action('event-start','[data-stage="memory-'+kind+'-expert"]').click();
     };
+    const tickUntil=async locator=>{
+      for(let step=0;step<45;step++){
+        if(await locator.isVisible())return;
+        await page.clock.runFor(200);
+      }
+      assert.equal(await locator.isVisible(),true,'expected timed UI before end of 9 virtual seconds');
+    };
     const observe=async(n)=>{
       await action('observe').click();await page.locator('#count').waitFor();
-      await page.clock.runFor(3400);
       const seen=[];
       for(let i=0;i<n;i++){
-        await page.getByText('盤面 '+(i+1)+' / '+n,{exact:true}).waitFor();
+        const board=page.getByText('盤面 '+(i+1)+' / '+n,{exact:true});
+        await tickUntil(board);
         seen.push(await page.locator('[data-board=live] .prop').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('aria-label'))));
         assert.equal(seen[i].length,6);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-        await page.clock.runFor(i===n-1?3200:4150);
+        if(i+1<n)await page.clock.fastForward(2900);
       }
-      await page.locator('#phSeal').click();
+      const seal=page.locator('#phSeal');
+      await tickUntil(seal);
+      await seal.click();
       assert.equal(await page.locator('[data-board=live]').count(),0);
       return seen;
     };
@@ -153,4 +164,4 @@ try{
    }
   }finally{await browser.close()}
  }
-}finally{server.close()}
+}finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}

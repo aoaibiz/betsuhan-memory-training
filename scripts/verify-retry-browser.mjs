@@ -84,6 +84,7 @@ try {
         const optionIndex=q.options.indexOf(a);
         assert.ok(optionIndex>=0);
         assert.equal(await choices.nth(optionIndex).getAttribute('data-value'),a);
+        assert.equal((await choices.nth(optionIndex).locator('span.readable-copy').innerText()).replace(/\s/g,''),String(a).replace(/\s/g,''));
         await choices.nth(optionIndex).click();
       }
       await action(page,'answer').click();

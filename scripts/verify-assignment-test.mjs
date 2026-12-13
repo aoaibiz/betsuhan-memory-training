@@ -22,7 +22,9 @@ try{
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     const acceptDialog=d=>d.accept();page.on('dialog',acceptDialog);
-    await page.clock.install();
+    const epoch=new Date('2026-12-13T00:00:00Z');
+    await page.clock.install({time:epoch});
+    await page.clock.pauseAt(new Date(+epoch+1000));
     await page.addInitScript(()=>{
       class Sound {
         constructor(){this.currentTime=0;this.state='running';this.destination={}}
@@ -39,21 +41,33 @@ try{
     const act=(a,s='')=>page.locator('button[data-action="'+a+'"]'+s);
     const app=page.locator('#app');
     const mode=async s=>app.evaluate((el,expected)=>el.dataset.page===expected,s);
-    const checksum=()=>page.evaluate(()=>JSON.stringify(Object.keys(localStorage).filter(k=>/record|scores|stage-progress|weekday-v1|iq-v1/.test(k)&&!k.includes('assignment')).sort().map(k=>[k,localStorage.getItem(k)])));
+    const checksum=()=>page.evaluate(()=>JSON.stringify([STORE,STAGE_KEY,WD_KEY,IQ_KEY,...FIELD_CONFIGS.map(c=>fieldKey(c.id,'records'))].map(k=>[k,localStorage.getItem(k)])));
     const go=async level=>{
       await act('exam-menu').click();
       await act('start-assignment-test','[data-level="'+level+'"]').click();
       await page.waitForFunction(()=>!!assignment);
       assert.equal(await page.evaluate(()=>assignment.sections.every(s=>s.questions.length===2&&new Set(s.questions.map(q=>q.family)).size===2)),true);
     };
-    const fingerprint=()=>page.evaluate(()=>assignment.sections.map(s=>({id:s.id,combo:assignmentCombo(s.questions),qs:(s.id==='memory'?s.questions.map(q=>[boardKey(s.pack),q.text,q.answer]):s.questions.map(q=>[q.noveltyKey??q.prompt,q.answer])).map(x=>JSON.stringify(x))})));
+    const fingerprint=()=>page.evaluate(()=>assignment.sections.map(s=>({
+      id:s.id,combo:assignmentCombo(s.questions),
+      evidence:s.id==='memory'?boardKey(s.pack):['reception','radio'].includes(s.id)?s.pack.signature:null,
+      keys:s.questions.map(q=>q.noveltyKey??q.prompt??q.text)
+    })));
+    const assertFresh=(first,next,label)=>next.forEach((x,i)=>{
+      const prior=first[i];assert.equal(x.id,prior.id);
+      assert.notEqual(x.combo,prior.combo,label+' '+x.id+' family mix');
+      if(x.evidence!==null){
+        assert.ok(x.evidence,label+' '+x.id+' evidence identity');
+        assert.notEqual(x.evidence,prior.evidence,label+' '+x.id+' evidence');
+      }else assert.equal(x.keys.some(key=>prior.keys.includes(key)),false,label+' '+x.id+' question identity');
+    });
     for(let level=0;level<5;level++){
       await go(level);const first=await fingerprint();
       assert.deepEqual(first.map(x=>x.id),['memory','weekday','iq','reception','radio','mental']);
       await act('assignment-leave').click();
       await act('start-assignment-test','[data-level="'+level+'"]').click();
       const second=await fingerprint();
-      second.forEach((x,k)=>{assert.notEqual(x.combo,first[k].combo,first[k].id+' '+level);assert.equal(x.qs.some(q=>first[k].qs.includes(q)),false)});
+      assertFresh(first,second,'retry level '+level);
       await act('assignment-leave').click();await act('home',':visible').first().click();
     }
     const before=await checksum();
@@ -61,12 +75,13 @@ try{
     await go(target);const beforeReload=await fingerprint();
     await page.reload();await page.waitForFunction(()=>!!window.BetsuhanMissionContent);
     await go(target);const afterReload=await fingerprint();
-    afterReload.forEach((x,i)=>assert.notEqual(x.combo,beforeReload[i].combo));
+    assertFresh(beforeReload,afterReload,'reload level '+target);
     await act('observe').click();
     await page.locator('#count').waitFor();
-    const span=await page.evaluate(()=>3000+state.duration*1000*state.round.boards.length+1100*(state.round.boards.length-1)+1000);
-    await page.clock.runFor(span);
-    await act('unseal').click();
+    const seal=act('unseal');
+    for(let step=0;step<100&&!(await seal.isVisible());step++)await page.clock.runFor(250);
+    assert.equal(await seal.isVisible(),true,'all boards should expire and the seal should appear');
+    await seal.click();
     for(let i=0;i<2;i++){
       const q=await page.evaluate(()=>state.round.questions[state.index]);
       if(q.type==='input')await page.locator('#answer').fill(q.answer.replace(':',''));
