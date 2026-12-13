@@ -11,7 +11,13 @@ for(const level of [1,2,3]){
   const round=generateReception(level,{excludePortraits:previous});
   assert.equal(new Set(round.portraitIds).size,5);
   assert.ok(round.portraitIds.every(id=>!previous.includes(id)));
-  assert.deepEqual(new Set(round.cards.map(x=>x.face)),new Set(round.questions.map(x=>x.face)));
+  const availableFaces=new Set(round.cards.map(x=>x.face));
+  const referencedFaces=round.questions.flatMap(q=>q.face?[q.face]:Object.values(q.faceOptions??{}));
+  assert(referencedFaces.every(face=>availableFaces.has(face)));
+  for(const q of round.questions.filter(q=>q.faceOptions)){
+   assert.equal(new Set(Object.values(q.faceOptions)).size,q.options.length);
+   assert.deepEqual(new Set(Object.keys(q.faceOptions)),new Set(q.options));
+  }
   assert.equal(round.questions.length,5);
   for(const q of round.questions)assert.equal(q.options.filter(x=>x===q.answer).length,1);
   round.cards.forEach(x=>all.add(x.face));
