@@ -80,7 +80,7 @@ try{
      assert.ok(target);
      const wrong=btn('field-distractor').filter({hasNotText:target}).first();
      await wrong.click();
-     await portrait.waitFor();
+     await page.locator('.iq-prompt').waitFor();
      assert.equal(await record(),before,'figure selection never saves a score');
      assert.equal(await page.evaluate(()=>fieldRound.answers.length),0);
      assert.equal(faces.length,new Set(faces).size);
@@ -89,9 +89,10 @@ try{
     };
     const solve=async failing=>{
      for(let i=0;i<5;i++){
-      const actual=await portrait.getAttribute('src');
       const q=await page.evaluate(i=>fieldRound.pack.questions[i],i);
-      assert.equal(actual,q.face);
+      if(q.face)assert.equal(await portrait.getAttribute('src'),q.face);
+      else if(q.faceOptions){const actual=await page.locator('.field-face-options img').evaluateAll(a=>a.map(i=>i.getAttribute('src')));assert.deepEqual(actual,q.options.map(v=>q.faceOptions[v]));}
+      else assert.equal(await portrait.count(),0);
       const choice=failing&&i===0?q.options.find(x=>x!==q.answer):q.answer;
       await btn('field-answer').nth(q.options.indexOf(choice)).click();
      }

@@ -10,7 +10,7 @@ for (let i = 0; i < 20000; i++) {
   const {transcript, questions, signature} = generateRadio(rank);
   assert.ok(!seen.has(signature), 'no repeated evidence');
   seen.add(signature);
-  const data = new Map();
+  const data = new Map(), original = new Map(), changed=[];
   const clips = radioClips(transcript);
   assert.ok(clips && clips.length === (rank === 4 ? 41 : 47), 'every sentence has a Gemini recording');
   assert.ok(clips.reduce((sum, clip) => sum + clip.sec + ({comma: .14, sentence: .45, line: .8, end: 0}[clip.after]), 0) < 110);
@@ -20,6 +20,7 @@ for (let i = 0; i < 20000; i++) {
     if (m) {
       assert.ok(!data.has(m[1]));
       data.set(m[1], {曜日: m[2], 時刻: m[3], 場所: m[4], 担当: m[5]});
+      original.set(m[1],{...data.get(m[1])});
       continue;
     }
     m = /^(?:受付係|進行係)です。(.+?)のケースの(曜日|時刻|場所|担当)だけ、(.+?)に変更します。$/.exec(line);
@@ -27,6 +28,7 @@ for (let i = 0; i < 20000; i++) {
       const target = data.get(m[1]);
       assert.notEqual(target[m[2]], m[3]);
       target[m[2]] = m[3];
+      changed.push([m[1],m[2],m[3]]);
       updates++;
     }
   }
@@ -42,22 +44,38 @@ for (let i = 0; i < 20000; i++) {
   assert.equal(questions.length, 5);
   assert.equal(new Set(questions.map(q => q.prompt)).size, 5);
   for (const q of questions) {
-    assert.equal(q.options.length, 4);
-    assert.equal(new Set(q.options).size, 4);
+    assert.ok(q.options.length>=2 && q.options.length<=4);
+    assert.equal(new Set(q.options).size, q.options.length);
     let expected;
-    let m = /^最終担当が「(.+?)」のケースは？$/.exec(q.prompt);
+    let m = /^最終(?:の)?(曜日|時刻|場所|担当)が「(.+?)」(?:なの)?(のケース|はどのケース)は？$/.exec(q.prompt) ??
+      /^最終の(曜日|時刻|場所|担当)が「(.+?)」なのはどのケース？$/.exec(q.prompt);
     if (m) {
-      const matching = [...data].filter(([, values]) => values.担当 === m[1]);
+      const matching = [...data].filter(([, values]) => values[m[1]] === m[2]);
       assert.equal(matching.length, 1);
       expected = matching[0][0] + 'のケース';
     }
     m = /^(.+?)のケースの最終(曜日|時刻|場所|担当)(?:と(曜日|時刻|場所|担当)の組み合わせは？|は.+？)$/.exec(q.prompt);
-    if (m) {
-      const record = data.get(m[1]);
-      expected = m[3] ? record[m[2]] + '／' + record[m[3]] : record[m[2]];
-    }
+    if (m) expected = m[3] ? data.get(m[1])[m[2]] + '／' + data.get(m[1])[m[3]] : data.get(m[1])[m[2]];
     if (q.prompt.includes('最も早い')) expected = ordered[0][0] + 'のケース';
     if (q.prompt.includes('最も遅い')) expected = ordered.at(-1)[0] + 'のケース';
+    if(q.family==='initial-order'){
+      const chronological=[...original].sort(([,a],[,b])=>days.indexOf(a.曜日)*7+times.indexOf(a.時刻)-days.indexOf(b.曜日)*7-times.indexOf(b.時刻));
+      expected=chronological[0][0]+'のケース';
+    }
+    if(q.family==='first-change'||q.family==='last-change'){
+      const [c,k]=q.family==='first-change'?changed[0]:changed.at(-1); expected=c+'のケースの'+k;
+    }
+    if(q.family==='unchanged'){
+      const yes=q.options.filter(o=>!changed.some(([c,k])=>o===c+'のケースの'+k));assert.equal(yes.length,1,q.prompt);expected=yes[0];
+    }
+    if(q.family==='initial-value'||q.family==='intermediate-value'){
+      const [,c,k]=/^(.+?)のケースの(曜日|時刻|場所|担当)/.exec(q.prompt);
+      expected=q.family==='initial-value'?original.get(c)[k]:changed.find(x=>x[0]===c&&x[1]===k)[2];
+    }
+    if(q.family==='parallel-field'){
+      const [,c,,k]=/^(.+?)のケースの(曜日|時刻|場所|担当)が変更された連絡がありました。最後に有効な(曜日|時刻|場所|担当)は？$/.exec(q.prompt);
+      expected=data.get(c)[k];
+    }
     assert.equal(q.answer, expected, q.prompt);
     assert.ok(q.options.includes(expected));
   }

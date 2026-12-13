@@ -449,6 +449,8 @@ h1,h2,h3,.kv>b,.kv>span,.note,.brief dd,td{
 .ai-review-close,.ai-review-info,.ai-review-feedback{color:var(--sumi-2)}
 .mission-card:focus-visible,.genre-card:focus-visible,.mission-back:focus-visible,.stage:focus-visible,.ai-review-dialog :focus-visible,.ai-review-trigger:focus-visible{outline-color:var(--brass-lt)}
 @media(hover:hover){.mission-card:hover,.genre-card:hover{border-color:#9a8462;background:#222c3a}.mission-card:hover .mission-arrow,.genre-card:hover .mission-arrow{background:#2e3a4c}}
+
+.field-face-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:min(100%,440px);margin-inline:auto}.field-face-options .btn{display:grid;place-items:center;align-content:center;gap:5px;min-width:0;padding:8px}.field-face-options .field-face{width:min(100%,108px);height:auto;aspect-ratio:1;display:block;margin:0}.field-face-options span{font-size:.82rem}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
@@ -1209,6 +1211,11 @@ function fieldKeys(cfg,pack){
  if(cfg.id==='mental')return pack.questions.map(q=>'question:'+q.prompt);
  return ['evidence:'+pack.signature];
 }
+function fieldComposition(pack){
+ const families=pack.questions.map(q=>q.family);
+ return families.every(family=>typeof family==='string'&&family.length)&&new Set(families).size===families.length
+  ? families.sort().join(',') : null;
+}
 function fieldStart(cfg,level){
  if(!Number.isInteger(level)||!FIELD_LEVELS[level]||!fieldUnlocked(fieldStats(cfg.id),level))return false;
  const make=window.BetsuhanMissionContent?.[cfg.generator];
@@ -1220,16 +1227,19 @@ function fieldStart(cfg,level){
  const lastFacePrefix='last-portrait:';
  const isReception=cfg.id==='reception';
  const previousFaces=isReception?history.filter(k=>/^last-portrait:\d+$/.test(k)).map(k=>Number(k.slice(lastFacePrefix.length))):[];
- const seen=new Set(isReception?history.filter(k=>!k.startsWith(lastFacePrefix)):history);
- let pack, keys;
+ const lastFamilyPrefix='last-families:'+level+':';
+ const previousFamilies=history.find(k=>k.startsWith(lastFamilyPrefix))?.slice(lastFamilyPrefix.length);
+ const seen=new Set(history.filter(k=>!(isReception&&k.startsWith(lastFacePrefix))&&!k.startsWith(lastFamilyPrefix)));
+ const assignmentSeen=new Set(typeof assignmentSeenKeys==='function'?assignmentSeenKeys(cfg.id):[]);
+ let pack, keys, composition;
  for(let i=0;i<120;i++){
   const candidate=isReception?make(level+1,{excludePortraits:previousFaces}):make(level+1);
   if(!candidate||typeof candidate.signature!=='string'||!candidate.signature||candidate.questions?.length!==5)continue;
-  const fingerprints=fieldKeys(cfg,candidate);
-  if(fingerprints.length!==new Set(fingerprints).size||fingerprints.some(k=>seen.has(k)))continue;
-  pack=candidate;keys=fingerprints;break;
+  const fingerprints=fieldKeys(cfg,candidate),families=fieldComposition(candidate);
+  if(!families||families===previousFamilies||fingerprints.length!==new Set(fingerprints).size||fingerprints.some(k=>seen.has(k)||assignmentSeen.has(k)))continue;
+  pack=candidate;keys=fingerprints;composition=families;break;
  }
- if(!pack||!write(key,[...seen,...keys,...(isReception?pack.portraitIds.map(id=>lastFacePrefix+id):[])])){noveltyAlert();return false}
+ if(!pack||!write(key,[...seen,...keys,lastFamilyPrefix+composition,...(isReception?pack.portraitIds.map(id=>lastFacePrefix+id):[])])){noveltyAlert();return false}
  fieldCancelAudio();
  fieldRound={cfg,level,pack,answers:[],score:0,saved:true,phase:cfg.id==='mental'?'report':'ready',card:0,error:false};
  beginMission('field-play');fieldFocus();return true;
@@ -1314,6 +1324,11 @@ function fieldFace(src){
  if(!/^assets\/reception-portrait-v1-(0[1-9]|1[0-2])\.webp$/.test(src))return '';
  return '<img class="field-face" src="'+esc(src)+'" width="320" height="320" alt="招待客の顔写真">';
 }
+function fieldChoices(q){
+ if(q.faceOptions)return '<div class="field-face-options" role="group" aria-label="顔写真の選択肢">'+q.options.map(v=>
+   btn(fieldFace(q.faceOptions[v])+'<span>'+esc(v)+'</span>','field-answer',false,'data-value="'+esc(v)+'"')).join('')+'</div>';
+ return '<div class="wd-answers iq-answers'+wideOptions(q.options)+'" role="group" aria-label="選択肢">'+q.options.map(v=>btn(formatReadable(v),'field-answer',false,'data-value="'+esc(v)+'"')).join('')+'</div>';
+}
 function fieldPlay(){
  const r=fieldRound,{cfg,pack,phase}=r;let body;
  if(phase==='ready'){
@@ -1338,7 +1353,7 @@ function fieldPlay(){
   const q=pack.questions[r.answers.length];
   body='<p class="qcount">問 '+(r.answers.length+1)+' / '+pack.questions.length+'</p>'+(q.face?fieldFace(q.face):'')+fieldPrompt(q)+
    (q.numberInput?'<form data-field-number class="field-number"><label for="field-amount">答え（数字のみ）</label><input id="field-amount" type="text" inputmode="numeric" autocomplete="off" required maxlength="24">'+
-    '<button class="btn primary" type="submit">回答する</button><p class="field-input-error" role="status"></p></form>':'<div class="wd-answers iq-answers'+wideOptions(q.options)+'" role="group" aria-label="選択肢">'+q.options.map(v=>btn(formatReadable(v),'field-answer',false,'data-value="'+esc(v)+'"')).join('')+'</div>');
+    '<button class="btn primary" type="submit">回答する</button><p class="field-input-error" role="status"></p></form>':fieldChoices(q));
  }
  return playScreen({back:'field-leave',eyebrow:esc(cfg.en),title:esc(cfg.name+'・'+FIELD_LEVELS[r.level]),flow:cfg.id==='mental'?FLOW_PLAIN:FIELD_FLOW,step:phase==='report'?(cfg.id==='mental'?1:2):1,body});
 }

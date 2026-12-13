@@ -213,9 +213,68 @@ function advancedMental(level) {
   return [proration(), nestedDiscount(), breakEven(), tiered(), mixed()];
 }
 
+
+function extraMental(level) {
+  const deep=level>=4, typed=level>=3;
+  function solve(family, scene, facts, ask, result, explanation) {
+    return {family,...present(amount(scene+'。'+facts.map(([k,v])=>k+'：'+v).join('、')+'。'+ask,
+      result,explanation,deep?1:100,typed),facts,scene+'。'+ask)};
+  }
+  const remaining = () => {
+    const original=pick(range(6500,29000,500)), spent=pick(range(1000,4800,100));
+    const charge=level>=2?pick(range(100,900,100)):0, cancelled=deep?pick(range(100,900,100)):0;
+    const net=original-spent-charge+cancelled;
+    return solve('ledger-net','立替金の残高',
+      [['受け取った金額',yen(original)],['支払済み',yen(spent)],...(charge?[['これから払う額',yen(charge)]]:[]),...(cancelled?[['返金',yen(cancelled)]]:[])],
+      '支払後に残る金額はいくら？',net, yen(original)+' − '+yen(spent)+' − '+yen(charge)+' ＋ '+yen(cancelled)+' ＝ '+yen(net)+'。');
+  };
+  const inverse = () => {
+    const n=pick(range(2,deep?15:8)), unit=pick(range(300,3200,100));
+    const shipping=level>=2?pick(range(200,900,100)):0, pct=deep?pick([5,10,20]):0;
+    const intro=unit*n*(100-pct)/100+shipping;
+    return solve('reverse-invoice','請求額から単価を逆算',
+      [['全体の請求額',yen(intro)],['個数',n+'個'],...(shipping?[['送料（全体）',yen(shipping)]]:[]),...(pct?[['本体総額に適用された割引',pct+'％引き']]:[])],
+      '割引前の1個の単価はいくら？',unit,'送料を除いた'+yen(intro-shipping)+(pct?'を'+(100-pct)+'％で割り戻し、':'を')+n+'で割ると'+yen(unit)+'。');
+  };
+  const capacity = () => {
+    const budget=pick(range(3600,20000,200)), fixed=level>=2?pick(range(600,1800,200)):0;
+    const a=pick(range(300,1200,100)), group=deep?pick(range(2,5)):1;
+    const cases=Math.floor((budget-fixed)/a), result=cases*group;
+    const facts=[['予算上限',yen(budget)],['1セットの値段',yen(a)],['1セットの中身',group+'個'],...(fixed?[['必須の初回費用',yen(fixed)]]:[])];
+    if(typed)return solve('discrete-capacity','予算で揃えられる最大個数',facts,'最大で何個用意できる？（数字のみ）',result,
+      '予算から固定費を引いて、セットの値段で割り切り捨てると'+cases+'セット。1セット'+group+'個なので計'+result+'個。');
+    const q=amount(facts.map(([k,v])=>k+'：'+v).join('、')+'。最大で何個？',result,
+      '予算から固定費を引いて、セットの値段で割り、端数を切り捨てると'+result+'個です。',1,false);
+    return {family:'discrete-capacity',...present({...q,options:q.options.map(v=>v.replace('円','個')),answer:q.answer.replace('円','個')},facts,'最大で何個用意できる？')};
+  };
+  const average = () => {
+    const n=deep?pick(range(6,10)):4, goal=pick(range(3600,6000,100)), delta=pick(range(200,1800,200)),
+      actual=goal*(n-1)-delta, result=goal+delta;
+    return solve('average-target','平均支出の条件',
+      [['集計する回数',n+'回'],['目標にする1回あたり平均',yen(goal)],['最後の1回を除いた合計',yen(actual)]],
+      '平均をちょうど目標額にするには、最後の1回をいくらにする？',result,
+      '目標平均 × 全'+n+'回で合計'+yen(goal*n)+'。そこから過去の合計'+yen(actual)+'を引くと'+yen(result)+'。');
+  };
+  const parallelDiscounts = () => {
+    const a=pick(range(5000,19000,500)), b=pick(range(2000,9000,500));
+    const rate=pick([10,20,30]), fixed=pick(range(400,1500,100));
+    const net=a+b-a*rate/100+fixed;
+    return solve('partwise-rate','対象外を見分ける値引き',
+      [['値引き対象の商品',yen(a)],['値引き対象外の商品',yen(b)],['対象商品の割引率',rate+'％'],['総額に加わる手数料',yen(fixed)]],
+      '割引と手数料を反映した合計は何円？',net,
+      yen(a)+'だけを'+rate+'％引きにします。対象外の商品と手数料を加えると'+yen(net)+'。');
+  };
+  return level===1 ? [remaining(),inverse(),capacity(),average()] :
+    [remaining(),inverse(),capacity(),average(),parallelDiscounts()];
+}
+
 export function generateMental(level) {
   if (![1, 2, 3, 4, 5].includes(level)) throw new RangeError("level must be between 1 and 5");
-  const questions = shuffled(level < 4 ? [budget(level), lineItems(level), rebate(level), proportional(level), compare(level)] : advancedMental(level));
+  const classic = (level < 4 ? [budget(level), lineItems(level), rebate(level), proportional(level), compare(level)] : advancedMental(level))
+    .map((q,i)=>({...q,family:(level < 4 ? ["budget-fit","sum-line-items","discount-forward","proportion","compare-contracts"] : ["proration","compound-discount","break-even","tiered-price","returns-and-replacement"])[i]}));
+  const other=extraMental(level);
+  const picked=[...shuffled(classic).slice(0,3),...shuffled(other).slice(0,2)];
+  const questions=shuffled(picked);
   return {
     signature: JSON.stringify(questions.map(({prompt}) => prompt).sort()),
     questions,

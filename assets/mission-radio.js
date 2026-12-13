@@ -34,6 +34,7 @@ function question(item, key) {
   const earlier = history.slice(0, -1);
   const distractors = shuffle(pool.filter(v => !history.includes(v))).slice(0, 3 - earlier.length);
   return {
+    family: history.length>1 ? "final-update" : "retained-value",
     prompt: `${item.color}のケースの最終${label}は${ask}？`,
     options: shuffle([answer, ...earlier, ...distractors]),
     answer,
@@ -42,6 +43,82 @@ function question(item, key) {
       : `${item.color}のケースの${label}は変更されていないため、最初に伝えられた「${answer}」が正解です。`,
   };
 }
+
+
+const named = (family, q) => ({...q,family});
+const caseName = i => i.color + 'のケース';
+const closed = (family, prompt, answer, distractors, explanation) =>
+ ({family,prompt,answer,options:shuffle([answer,...distractors.filter(x=>x!==answer)].slice(0,4)),explanation});
+const caseQuestion = (family, prompt, answer, items, explanation) =>
+ closed(family,prompt,caseName(answer),items.map(caseName),explanation);
+const recordOrder = (x,y,initial=false) => {
+ const at = i => initial ? i[0] : i.at(-1);
+ return DAYS.indexOf(at(x.day)) - DAYS.indexOf(at(y.day)) ||
+   (x.time ? TIMES.indexOf(at(x.time)) - TIMES.indexOf(at(y.time)) : 0);
+};
+function extraRadio(items, keys, updates, rank) {
+ const [first,last] = [updates[0],updates.at(-1)];
+ const changedLabel = ([item,key])=>caseName(item)+'の'+DIMS[key].label;
+ const changedOptions = items.flatMap(item=>keys.map(k=>changedLabel([item,k])));
+ const candidates = [
+  closed('first-change','変更の連絡に入って、最初に変わった項目は？',changedLabel(first),shuffle(changedOptions),
+    '変更の最初は「'+changedLabel(first)+'」です。'),
+  closed('last-change','変更の連絡で、最後に変わった項目は？',changedLabel(last),shuffle(changedOptions),
+    '変更の最後は「'+changedLabel(last)+'」です。'),
+  (() => {
+    const [item,key] = shuffle(updates)[0];
+    const [v,...next]=item[key];
+    return closed('initial-value',caseName(item)+'の'+DIMS[key].label+'は、変更前の最初の連絡では何でしたか？',v,shuffle(DIMS[key].pool),
+      '最初は「'+v+'」、更新された順は「'+next.join(' → ')+'」です。');
+  })(),
+  (() => {
+    const unchanged=shuffle(items.flatMap(i=>keys.filter(k=>i[k].length===1).map(k=>[i,k])))[0];
+    const [i,k]=unchanged;
+    return closed('unchanged','変更されず、最初の連絡のままなのはどの項目？',changedLabel(unchanged),
+      shuffle([...new Set(updates.map(changedLabel))]), '「'+caseName(i)+'」の'+DIMS[k].label+'は変更の対象になりませんでした。');
+  })(),
+  (() => {
+    const key=shuffle(keys.filter(k=>new Set(items.map(i=>i[k].at(-1))).size===items.length))[0];
+    const i=shuffle(items)[0], v=i[key].at(-1);
+    return caseQuestion('reverse-lookup','最終の'+DIMS[key].label+'が「'+v+'」なのはどのケース？',i,items,
+      '変更後に「'+v+'」が該当するのは'+caseName(i)+'です。');
+  })(),
+  (() => {
+    const chronological=[...items].sort((x,y)=>recordOrder(x,y,true));
+    const i=chronological[0];
+    return caseQuestion('initial-order','月曜日を週の始めとすると、変更前の最初の予定がいちばん早かったケースは？',i,items,
+      '変更前の早い順は'+chronological.map(x=>caseName(x)+'（'+x.day[0]+(x.time?.[0]??'')+'）').join(' → ')+'です。');
+  })(),
+  (() => {
+    const [i,key]=shuffle(updates)[0];
+    const otherKey=shuffle(keys.filter(k=>k!==key))[0];
+    return closed('parallel-field',caseName(i)+'の'+DIMS[key].label+'が変更された連絡がありました。最後に有効な'+DIMS[otherKey].label+'は？',i[otherKey].at(-1),
+      shuffle(DIMS[otherKey].pool),'変更は項目ごとに確認します。'+caseName(i)+'の最終'+DIMS[otherKey].label+'は「'+i[otherKey].at(-1)+'」です。');
+  })(),
+ ];
+ if(rank>=2) candidates.push((()=>{
+  const target=shuffle(items)[0], chosen=shuffle(keys).slice(0,2);
+  const [k1,k2]=chosen;
+  const l=target[k1].at(-1),r=target[k2].at(-1),f=(x,y)=>x+'／'+y;
+  const wrongL=shuffle(DIMS[k1].pool.filter(v=>v!==l))[0];
+  const wrongR=shuffle(DIMS[k2].pool.filter(v=>v!==r))[0];
+  return closed('pair-reconstruct',caseName(target)+'の最終'+DIMS[k1].label+'と'+DIMS[k2].label+'の組み合わせは？',
+    f(l,r),[f(l,wrongR),f(wrongL,r),f(wrongL,wrongR)],'2項目を別々に確認すると「'+f(l,r)+'」です。');
+ })());
+ if(rank>=3) candidates.push((()=>{
+  const item=items.find(i=>keys.some(k=>i[k].length>=3));
+  const key=keys.find(k=>item[k].length>=3), mid=item[key][1];
+  return closed('intermediate-value',caseName(item)+'の'+DIMS[key].label+'は、1回目の変更直後には何でしたか？',mid,
+    shuffle(DIMS[key].pool),'変更を含む順序は「'+item[key].join(' → ')+'」です。');
+ })());
+ return rank===1 ? candidates.filter(q=>q.family!=='first-change') : candidates;
+}
+const pickFamilies = (priority, extra, numberPriority) => {
+ const uniq = list => list.filter((q,i)=>list.findIndex(o=>o.family===q.family)===i);
+ const required = shuffle(uniq(priority)).slice(0,numberPriority);
+ const families = new Set(required.map(q=>q.family));
+ return shuffle([...required,...shuffle(uniq(extra).filter(q=>!families.has(q.family))).slice(0,5-required.length)]);
+};
 
 function generateAdvancedRadio(rank) {
   const keys = ["day", "time", "place", "person"];
@@ -68,6 +145,7 @@ function generateAdvancedRadio(rank) {
   });
   const caseName = item => item.color + "のケース";
   const byCase = (prompt, item, explanation) => ({
+    family: prompt.includes("予定") ? "final-order" : "reverse-lookup",
     prompt, options: shuffle(items.map(caseName)), answer: caseName(item), explanation,
   });
   const pair = (item, left, right) => {
@@ -79,6 +157,7 @@ function generateAdvancedRadio(rank) {
     const oldL = alternate(left, l), oldR = alternate(right, r);
     const answer = fmt(l, r);
     return {
+      family: "pair-reconstruct",
       prompt: caseName(item) + "の最終" + DIMS[left].label + "と" + DIMS[right].label + "の組み合わせは？",
       options: shuffle([answer, fmt(oldL, r), fmt(l, oldR), fmt(oldL, oldR)]),
       answer,
@@ -97,8 +176,8 @@ function generateAdvancedRadio(rank) {
       pair(d, "day", "place"), question(c, "place"),
     ]
     : [
-      byCase("月曜日を週の始めとすると、最終予定が最も早いケースは？", sorted[0], "最終予定の早い順は「" + orderLabel + "」です。"),
-      byCase("月曜日を週の始めとすると、最終予定が最も遅いケースは？", sorted.at(-1), "最終予定の早い順は「" + orderLabel + "」です。"),
+      byCase("月曜日を週の始めとすると、最終予定が最も" + (tieDay===DAYS[0] ? "早い" : "遅い") + "ケースは？",
+        tieDay===DAYS[0] ? sorted[0] : sorted.at(-1), "最終予定の早い順は「" + orderLabel + "」です。"),
       pair(a, "day", "time"), pair(c, "place", "time"),
       byCase("最終担当が「" + final(b, "person") + "」のケースは？", b,
         "担当は「" + b.person.join(" → ") + "」の順に変わりました。最後の担当は" + caseName(b) + "の「" + final(b, "person") + "」です。"),
@@ -113,7 +192,7 @@ function generateAdvancedRadio(rank) {
       : "4件の連続変更を聞き取れ。最終の曜日・時刻を組み合わせ、月曜始まりで予定同士を比較する。",
     transcript: ["展示会の準備連絡です。", ...opening, "ここから変更の連絡です。",
       ...changes.map((line, i) => (i % 2 ? "受付係です。" : "進行係です。") + line), "連絡は以上です。"].join("\n"),
-    questions: shuffle(questions),
+    questions: pickFamilies(questions, extraRadio(items, keys, updates, rank), rank === 5 ? 3 : 2),
   };
 }
 
@@ -149,6 +228,7 @@ export function generateRadio(level) {
       : [[a, "day"], [b, "person"], [c, "place"], [b, "day"], [c, "time"]];
   const questions = order.map(([item, key]) => question(item, key));
   if (rank === 1) questions.push({
+    family:"last-change",
     prompt: "最後の連絡で変更されたのはどの項目？",
     options: shuffle([a, b].flatMap(item => ["day", "place"].map(key => `${item.color}のケースの${DIMS[key].label}`))),
     answer: `${a.color}のケースの曜日`,
@@ -169,6 +249,6 @@ export function generateRadio(level) {
         ? "3つのケースの曜日・時刻・行き先を聞き取れ。変更された項目だけを更新しよう。"
         : "担当も含めて聞き取れ。同じ項目が繰り返し変わった場合は、最後の連絡が有効。",
     transcript,
-    questions,
+    questions: pickFamilies(questions, extraRadio(items, keys, rank === 1 ? [[a,"day"]] : rank === 2 ? [[b,"time"],[a,"place"]] : [[b,"person"],[a,"day"],[c,"place"],[a,"day"]], rank), 2),
   };
 }

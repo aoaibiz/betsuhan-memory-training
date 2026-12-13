@@ -68,6 +68,7 @@ try{
    await page.locator('.iq-prompt').waitFor();
   };
   const identity=id=>page.evaluate(id=>id==='mental'?fieldRound.pack.questions.map(x=>x.prompt):[fieldRound.pack.signature],id);
+  const composition=()=>page.evaluate(()=>fieldRound.pack.questions.map(q=>q.family).sort().join(","));
   const solve=async(ok,level)=>{
    for(let i=0;i<5;i++){
     const q=await page.evaluate(()=>fieldRound.pack.questions[fieldRound.answers.length]);
@@ -96,12 +97,12 @@ try{
   await page.locator('.mission-card img').evaluateAll(a=>Promise.all(a.map(i=>i.decode())));
   if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/field-missions-'+width+'.png',fullPage:true});
   for(const id of ['reception','radio','mental']){
-   await go(id);await prepare(id);const a=await identity(id);
+   await go(id);await prepare(id);const a=await identity(id),familyA=await composition();
    await solve(false,0);
    await page.getByRole('button',{name:'再挑戦（新しい問題）',exact:true}).click();
-   await prepare(id);const b=await identity(id);assert.equal(a.some(x=>b.includes(x)),false);
+   await prepare(id);const b=await identity(id),familyB=await composition();assert.equal(a.some(x=>b.includes(x)),false);assert.notEqual(familyA,familyB);
    await page.reload();await go(id);await prepare(id);
-   const c=await identity(id);assert.equal(c.some(x=>a.includes(x)||b.includes(x)),false);
+   const c=await identity(id);assert.equal(c.some(x=>a.includes(x)||b.includes(x)),false);assert.notEqual(familyB,await composition());
    await solve(true,0);
    await page.getByRole('button',{name:'難易度選択へ'}).click();
    assert.match(await action('brief-open','[data-stage="0"]').innerText(),/合格/);

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {generateReception} from '../assets/mission-reception.js';
 import {generateMental} from '../assets/mission-mental.js';
+import {generateRadio} from '../assets/mission-radio.js';
+import {radioClips} from '../assets/radio-voice.js';
 
 const count = s => Number(s.replaceAll(',', '').match(/\d+/)?.[0]);
 const fit = (budget, spent, unit, result) => {
@@ -29,22 +31,32 @@ for (let cycle=0; cycle<2000; cycle++) {
       assert.equal(q.options.length,4);
       assert.equal(new Set(q.options).size,4);
       assert(q.options.includes(q.answer));
-      let who,pair;
-      if (q.face) {
-        who=guests.filter(g=>g.face===q.face);
-        pair=g=>q.prompt.includes('名前')?[g.name,g.room]:[g.topic,g.room];
-      } else if (q.prompt.startsWith('話題')) {
-        who=guests.filter(g=>q.prompt.includes('話題「'+g.topic+'」')&&q.prompt.includes('場所「'+g.room+'」'));
-        pair=g=>[g.name,g.badge];
-      } else if (q.prompt.startsWith('バッジ')) {
-        who=guests.filter(g=>q.prompt.includes('「'+g.badge+'」'));
-        pair=g=>[g.topic,g.room];
-      } else {
-        who=guests.filter(g=>q.prompt.includes('「'+g.name+'」'));
-        pair=g=>[g.room,g.badge];
+      const p=guests.find(g=>g.face===q.face);
+      const cue=label=>q.prompt.includes('「'+label+'」');
+      const before=key=>guests[guests.findIndex(g=>cue(g[key]))-1];
+      const next=key=>guests[guests.findIndex(g=>cue(g[key]))+1];
+      const photo=(g)=>Object.keys(q.faceOptions).find(k=>q.faceOptions[k]===g.face);
+      let answer;
+      switch(q.family){
+        case 'face-to-room-pair': answer=[p.name,p.room].join('｜'); break;
+        case 'detail-to-room-pair': {const g=guests.find(g=>cue(g.topic)); answer=[g.name,g.room].join('｜'); break;}
+        case 'room-to-face': answer=photo(guests.find(g=>cue(g.room))); break;
+        case 'room-to-detail': answer=guests.find(g=>cue(g.room)).topic; break;
+        case 'relative-room': answer=before('room').room; break;
+        case 'detail-to-badge-pair': {const g=guests.find(g=>cue(g.topic)); answer=[g.name,g.badge].join('｜'); break;}
+        case 'badge-to-detail-pair': {const g=guests.find(g=>cue(g.badge)); answer=[g.topic,g.room].join('｜'); break;}
+        case 'badge-to-face': answer=photo(guests.find(g=>cue(g.badge))); break;
+        case 'relative-badge-pair': {const g=next('badge'); answer=[g.room,g.badge].join('｜'); break;}
+        case 'crosscheck': assert(!guests.some(g=>cue(g.room)&&cue(g.badge)));answer='該当者なし'; break;
+        case 'detail-to-name': answer=guests.find(g=>cue(g.topic)).name; break;
+        case 'name-to-detail': answer=guests.find(g=>cue(g.name)).topic; break;
+        case 'face-to-detail': answer=p.topic; break;
+        case 'face-pair': answer=[p.name,p.topic].join('｜'); break;
+        case 'detail-to-face': answer=photo(guests.find(g=>cue(g.topic))); break;
+        case 'between': {const at=guests.flatMap((g,i)=>cue(g.name)?[i]:[]);assert.equal(at[1]-at[0],2);answer=guests[at[0]+1].topic;break;}
+        default: assert.fail(q.family);
       }
-      assert.equal(who.length,1);
-      assert.equal(q.answer,pair(who[0]).join('｜'));
+      assert.equal(q.answer,answer,q.prompt);
     }
     const math=generateMental(level);
     const deep=level===5;
@@ -89,6 +101,14 @@ for (let cycle=0; cycle<2000; cycle++) {
           else assert.equal(y,spent);
           break;
         }
+        case '立替金の残高': assert.equal(y,n[0]-n[1]-n[2]+n[3]); break;
+        case '請求額から単価を逆算': assert.equal(y*n[1]*(100-n[3])/100+n[2],n[0]); break;
+        case '予算で揃えられる最大個数': {
+          assert.equal(y%n[2],0); const cost=n[3]+y/n[2]*n[1];
+          assert(cost<=n[0]&&cost+n[1]>n[0]);break;
+        }
+        case '平均支出の条件': assert.equal((n[2]+y)/n[0],n[1]); break;
+        case '対象外を見分ける値引き': assert.equal(y,n[0]*(100-n[2])/100+n[1]+n[3]);break;
         default: assert.fail(q.prompt);
       }
     }
@@ -98,4 +118,22 @@ for(const level of [1,2,3]) {
   assert.equal(generateReception(level).questions.length,5);
   assert.equal(generateMental(level).questions.length,5);
 }
-console.log('4,000 reception rounds verified: exact cue/options, portrait disjoints; 20,000 mental answers independently verified.');
+for(const make of [generateReception,generateRadio,generateMental]) {
+ for(const level of [1,2,3,4,5]){
+  const combinations=new Set(),families=new Set();
+  for(let round=0;round<350;round++){
+   const pack=make(level),qs=pack.questions;
+   assert.equal(qs.length,5);
+   assert.equal(new Set(qs.map(q=>q.family)).size,5);
+   combinations.add(qs.map(q=>q.family).sort().join(','));
+   if(make===generateRadio)assert(radioClips(pack.transcript)?.length);
+   for(const q of qs){
+    assert(q.family&&q.prompt&&q.explanation);families.add(q.family);
+    if(q.numberInput){ assert.match(q.answer,/^\d+$/);assert.equal(q.options.length,0); }
+    else { assert(q.options.length>=2);assert.equal(q.options.length,new Set(q.options).size);assert(q.options.includes(q.answer)); }
+   }
+  }
+  assert(families.size>=6&&combinations.size>=6,make.name+' level '+level+': '+families.size+' families; '+combinations.size+' combinations');
+ }
+}
+console.log('All 15 mission/tier combos: ≥6 families and retry compositions. 4,000 reception rounds verified: exact cue/options, portrait disjoints; 20,000 mental answers independently verified.');
