@@ -480,6 +480,105 @@ const MODULES={
  cipher:{name:'暗号メモ',short:'暗号メモ',icon:'note',desc:'暗証番号・時刻を直接入力して報告',rule:'付箋、時計、色付きの札に残された数字を記憶せよ。報告は選択式ではなく直接入力となる。',create(){const a=pin(),b=pin(),c=time(),d=pin();const board=shuffle([item('note',{digits:a}),item('watch',{digits:c}),item('red',{digits:b}),item('blue',{digits:d}),item('phone'),item('envelope')]);return{boards:[board],questions:[digits('付箋の数字','黄色い付箋の4桁の数字は？',a,'pin'),digits('赤札の数字','赤い札の4桁の数字は？',b,'pin'),digits('青札の数字','青い札の4桁の数字は？',d,'pin'),digits('時刻','腕時計の時刻は？',c,'time')]}}},
  change:{name:'変化検知',short:'変化検知',icon:'photo',desc:'2つの盤面で入れ替わった物を特定',rule:'最初の机を記憶し、遮断後に二度目の机を観察せよ。2つの証拠品だけが位置を交換している。どの物が動き、どこに移ったかを報告する。',create(){const a=shuffle(ITEMS).slice(0,6).map(x=>item(x));const [i,j]=shuffle([0,1,2,3,4,5]).slice(0,2);const b=a.map(o=>({...o}));[b[i],b[j]]=[b[j],b[i]];const names=[label(a[i]),label(a[j])];return{boards:[a,b],questions:[{type:'multi',label:'変化した証拠品',text:'入れ替わった証拠品を2つ選べ。',answer:names,options:shuffle(a.map(label)),count:2},choice('移動先・'+names[0],`${names[0]}は2回目の机のどこにあった？`,POS[j],POS),choice('移動先・'+names[1],`${names[1]}は2回目の机のどこにあった？`,POS[i],POS)]}}}
 };
+/* Higher visual-memory stages add evidence to distinguish, not a shorter clock.
+   Existing free-training and exam rounds still use their original generators. */
+const MEMORY_HARD_LEVELS=[
+ {id:'expert',name:'特級',duration:3,boards:2,questions:5},
+ {id:'master',name:'最上級',duration:3,boards:3,questions:6},
+];
+const MEMORY_HARD_COPY={
+ instant:['盤面ごとに鍵の色・付箋の番号・時計を覚える','番号を入力し、盤面ごとの色や時刻を報告'],
+ layout:['物が何枚目の盤面のどこにあったかを覚える','指定された盤面での位置を報告'],
+ cipher:['各盤面の色札・付箋・時計の数字を、出た盤面と結びつける','盤面を読み違えず、該当する数字を入力'],
+ change:['盤面をまたいだ位置の変化を追い、途中と最後を区別する','動いた物と、指定された盤面での位置を報告'],
+};
+function createHardMemory(kind,hard){
+  const boards=[],questions=[];
+  const idx=[0,1,2,3,4,5], tagColors=['red','blue','green','ivory'];
+  const where=(boardNo,o,p)=>choice(
+    '盤面'+boardNo+'・'+label(o),
+    `盤面${boardNo}で${label(o)}があった場所は？`,
+    POS[p],POS);
+  if(kind==='layout'||kind==='change'){
+    const selection=shuffle(ITEMS).slice(0,6).map(id=>item(id));
+    boards.push(selection);
+    if(kind==='layout'){
+      for(let i=1;i<hard.boards;i++){
+        const distinct=candidate=>candidate.every((o,p)=>boards.every(b=>b[p]!==o));
+        let next;
+        for(let attempt=0;attempt<32&&!next;attempt++){
+          const candidate=shuffle(selection);
+          if(distinct(candidate))next=candidate;
+        }
+        // A matching always exists for 6 cells with at most two occupied positions per item.
+        // Enumerate permutations as a bounded fallback rather than accept a duplicate position.
+        const fill=(remaining,partial=[])=>{
+          if(!remaining.length)return partial;
+          for(const o of remaining){
+            if(boards.some(b=>b[partial.length]===o))continue;
+            const result=fill(remaining.filter(x=>x!==o),[...partial,o]);
+            if(result)return result;
+          }
+        };
+        boards.push(next??fill(selection));
+      }
+      const queried=shuffle(selection);
+      boards.forEach((board,i)=>{
+        const targets=queried.slice(i*2,i*2+2);
+        if(i===1)targets[0]=queried[0];
+        if(i===1&&hard.boards===2)targets.push(queried[4]);
+        for(const o of targets)questions.push(where(i+1,o,board.indexOf(o)));
+      });
+    }else{
+      const [a,b,c,d]=shuffle(idx);
+      const second=[...selection];
+      [second[a],second[b],second[c]]=[selection[c],selection[a],selection[b]];
+      boards.push(second);
+      const moved=[selection[a],selection[b],selection[c]].map(label);
+      questions.push({type:'multi',label:'盤面1 → 2の移動',text:'盤面1から盤面2で、位置が変わった物を3つ選べ。',answer:moved,options:shuffle(selection.map(label)),count:3});
+      questions.push(...[a,c].map(p=>where(2,second[p],p)));
+      if(hard.boards===2){
+        questions.push(where(1,selection[a],a),where(1,selection[b],b));
+      }else{
+        const third=[...second];
+        [third[a],third[b],third[d]]=[second[b],second[d],second[a]];
+        boards.push(third); // One item returns to its starting place, so the intermediate board matters.
+        questions.push({type:'multi',label:'盤面2 → 3の移動',text:'盤面2から盤面3で、位置が変わった物を3つ選べ。',answer:[second[a],second[b],second[d]].map(label),options:shuffle(selection.map(label)),count:3});
+        questions.push(where(3,third[a],a),where(1,third[d],selection.indexOf(third[d])));
+      }
+    }
+  }else if(kind==='instant'||kind==='cipher'){
+    const colors=shuffle(tagColors);
+    // Sample without replacement, including a few common-looking values such as leading zeroes.
+    const codeBase=rng(10000),clockBase=rng(1440),clockStep=pick([197,389,601,701]);
+    let valueIndex=0;
+    const code=()=>String((codeBase+(++valueIndex)*pick([1349,2197,2371,4789]))%10000).padStart(4,'0');
+    const used=new Set();
+    function freshCode(){
+      let value=code();
+      while(used.has(value))value=String((Number(value)+1)%10000).padStart(4,'0');
+      used.add(value);return value;
+    }
+    for(let i=0;i<hard.boards;i++){
+      const no=i+1, prefix='盤面'+no+'の';
+      const mins=(clockBase+i*clockStep)%1440,clock=pad(Math.floor(mins/60))+':'+pad(mins%60);
+      const note=freshCode();
+      if(kind==='instant'){
+        boards.push(shuffle([item('key',{color:colors[i]}),item('note',{digits:note}),item('watch',{digits:clock}),...shuffle(['phone','envelope','photo','notebook']).slice(0,3).map(id=>item(id))]));
+        questions.push(choice(prefix+'鍵の色',prefix+'鍵に付いていた札の色は？',N[colors[i]],tagColors.map(c=>N[c]),true));
+        if(i===0||hard.boards===2)questions.push(digits(prefix+'付箋',prefix+'付箋の番号を入力せよ。',note,'pin'));
+        if(i>0)questions.push(digits(prefix+'時計',prefix+'時計の時刻を入力せよ。',clock,'time'));
+      }else{
+        const tag=freshCode(), other=freshCode();
+        boards.push(shuffle([item('note',{digits:note}),item('watch',{digits:clock}),item('red',{digits:tag}),item('blue',{digits:other}),item('phone'),item('envelope')]));
+        questions.push(digits(prefix+'赤札',prefix+'赤い札の番号を入力せよ。',tag,'pin'));
+        questions.push(i===0?digits(prefix+'青札',prefix+'青い札の番号を入力せよ。',other,'pin'):digits(prefix+'時計',prefix+'時計の時刻を入力せよ。',clock,'time'));
+        if(i===1&&hard.boards===2)questions.push(digits(prefix+'付箋',prefix+'付箋の番号を入力せよ。',note,'pin'));
+      }
+    }
+  }
+  return {boards,questions:shuffle(questions)};
+}
 const DURATIONS=[20,10,5,3,2], LEVELS={20:'入門',10:'初級',5:'中級',3:'実戦',2:'上級'};
 const KEYS=Object.keys(MODULES), STORE='betsuhan-v1-scores', PREF='betsuhan-v1-prefs';
 let storageOK=true;function read(k,f){try{const v=localStorage.getItem(k);return v?JSON.parse(v):f}catch(e){storageOK=false;return f}}function write(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){storageOK=false;return false}}
@@ -501,10 +600,12 @@ function bgmStop(){++bgmAttempt;bgmPlaying=false;bgmSync();if(!bgmAudio)return;t
 /* Play only after accepting a new round, still inside the user's click. No timers or render-time playback. */
 function beginMission(page){setPage(page);bgmPlay()}
 
-const MISSIONS=[{id:'memory',name:'視覚記憶任務',en:'OPERATION / VISUAL INTELLIGENCE',description:'証拠を観察し、消えた情報を正確に報告せよ。',stages:DURATIONS.flatMap(d=>KEYS.map(k=>({id:'memory-'+k+'-'+d,kind:k,duration:d,title:MODULES[k].name}))) }];
+const MISSIONS=[{id:'memory',name:'視覚記憶任務',en:'OPERATION / VISUAL INTELLIGENCE',description:'証拠を観察し、消えた情報を正確に報告せよ。',stages:[...DURATIONS.flatMap(d=>KEYS.map(k=>({id:'memory-'+k+'-'+d,kind:k,duration:d,title:MODULES[k].name}))),...MEMORY_HARD_LEVELS.flatMap(hard=>KEYS.map(k=>({id:'memory-'+k+'-'+hard.id,kind:k,duration:hard.duration,title:MODULES[k].name,hard})))] }];
 const STAGES=MISSIONS.flatMap(m=>m.stages), STAGE_KEY='betsuhan-v2-stage-progress';
 let campaign=read(STAGE_KEY,{});
 if(!campaign||typeof campaign!=='object'||Array.isArray(campaign))campaign={};
+const memoryStage=(id)=>STAGES.find(s=>s.id===id);
+const memoryLevelName=(s,d)=>s?.hard?.name??LEVELS[d];
 function stageAt(id){return STAGES.findIndex(s=>s.id===id)}
 function stageRecord(id){return campaign[id]||{}}
 function memoryTrack(id){const s=STAGES.find(x=>x.id===id);return s?STAGES.filter(x=>x.kind===s.kind):[]}
@@ -513,32 +614,33 @@ function nextStage(id){const track=memoryTrack(id);return track[track.findIndex(
 function stageNumber(id){return String(stageAt(id)+1).padStart(2,'0')}
 function stageState(id){let r=stageRecord(id);return r.cleared?'cleared':!stageUnlocked(id)?'locked':r.seen?'attempted':'ready'}
 function continueStage(m){return m.stages.find(s=>!stageRecord(s.id).cleared&&stageUnlocked(s.id))}
-function stableRound(s){let h=2166136261;for(const c of s.id+'-case-v1')h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;seededRng=()=>{h=(h+0x6D2B79F5)>>>0;let t=h;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296};try{return {id:s.id+'-v1',kind:s.kind,...MODULES[s.kind].create()}}finally{seededRng=null}}
+function stableRound(s){let h=2166136261;for(const c of s.id+'-case-v1')h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;seededRng=()=>{h=(h+0x6D2B79F5)>>>0;let t=h;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296};try{return {id:s.id+'-v1',kind:s.kind,...(s.hard?createHardMemory(s.kind,s.hard):MODULES[s.kind].create())}}finally{seededRng=null}}
 const NOVELTY_KEY='betsuhan-stage-novelty-v1';
 let stageNovelty=read(NOVELTY_KEY,{});
 if(!stageNovelty||typeof stageNovelty!=='object'||Array.isArray(stageNovelty))stageNovelty={};
 function boardKey(round){return JSON.stringify(round.boards.map(board=>board.map(({id,color,digits})=>[id,color??null,digits??null])));}
 function answerKey(round){return JSON.stringify(round.questions.map(q=>JSON.stringify([q.text,Array.isArray(q.answer)?[...q.answer].sort():q.answer])).sort());}
 const MEMORY_NOVELTY_LIMIT=128;
-function drawMemory(kind,previous=[]){
+function drawMemory(kind,previous=[],hard=null){
   if(!Object.hasOwn(MODULES,kind))return null;
   const disk=read(NOVELTY_KEY,{}),stored=disk&&typeof disk==='object'&&!Array.isArray(disk)?disk:{};
-  const local=Array.isArray(stageNovelty[kind])?stageNovelty[kind]:[];
-  const shared=Array.isArray(stored[kind])?stored[kind]:[];
+  const historyKey=hard?kind+':'+hard.id:kind;
+  const local=Array.isArray(stageNovelty[historyKey])?stageNovelty[historyKey]:[];
+  const shared=Array.isArray(stored[historyKey])?stored[historyKey]:[];
   const history=[...new Map([...local,...shared].filter(x=>typeof x?.b==='string'&&typeof x?.a==='string').map(x=>[JSON.stringify([x.b,x.a]),x])).values()].slice(0,MEMORY_NOVELTY_LIMIT);
   const excluded=[...history,...previous.filter(r=>r?.kind===kind).map(r=>({b:boardKey(r),a:answerKey(r)}))];
   const boards=new Set(excluded.map(x=>x.b)),answers=new Set(excluded.map(x=>x.a));
   for(let i=0;i<64;i++){
-    const data=MODULES[kind].create(),b=boardKey(data),a=answerKey(data);
+    const data=hard?createHardMemory(kind,hard):MODULES[kind].create(),b=boardKey(data),a=answerKey(data);
     if(boards.has(b)||answers.has(a))continue;
     // Reserve before display, even if the run is abandoned or the page is reloaded.
-    stageNovelty={...stored,...stageNovelty,[kind]:[{b,a},...history].slice(0,MEMORY_NOVELTY_LIMIT)};
-    write(NOVELTY_KEY,stageNovelty);
+    stageNovelty={...stored,...stageNovelty,[historyKey]:[{b,a},...history].slice(0,MEMORY_NOVELTY_LIMIT)};
+    if(!write(NOVELTY_KEY,stageNovelty)&&hard)return null;
     return {id:uid(),kind,...data};
   }
   return null;
 }
-function drawStage(s,previous){return drawMemory(s.kind,[stableRound(s),previous])}
+function drawStage(s,previous){return drawMemory(s.kind,[stableRound(s),previous],s.hard)}
 function noveltyAlert(){if(!document.getElementById('novelty-alert'))document.querySelector('main')?.insertAdjacentHTML('afterbegin','<p class="notice" id="novelty-alert" role="alert">新しい問題を用意できませんでした。既出の問題では採点しません。もう一度お試しください。</p>')}
 function startStage(id){
   const s=STAGES.find(x=>x.id===id);if(!s||!stageUnlocked(id))return false;
@@ -1041,18 +1143,18 @@ const EVENTS=[
   card:{image:'assets/mission-memory.webp',summary:'証拠品を一度見て、細部を思い出す',meta:'4ジャンル'},
   free:{page:'training',note:''},exam:{page:'exam-menu',note:'配属試験として記録される'},
   progress(){const s=MISSIONS[0].stages;return{done:s.filter(x=>stageRecord(x.id).cleared).length,total:s.length}},
-  next(){const last=read(LAST_KEY,null),track=last?.id==='memory'?memoryTrack(last.stage):[];const s=track.find(x=>!stageRecord(x.id).cleared&&stageUnlocked(x.id))||continueStage(MISSIONS[0]);return s?{id:s.id,title:MODULES[s.kind].name,detail:LEVELS[s.duration]+'・観察'+s.duration+'秒',seen:!!stageRecord(s.id).seen}:null},
-  after(id){const s=nextStage(id);return s?MODULES[s.kind].name+'・'+LEVELS[s.duration]:null},
-  stages(){return KEYS.flatMap(k=>MISSIONS[0].stages.filter(s=>s.kind===k).map(s=>{const r=stageRecord(s.id),st=stageState(s.id),b=MOD_BRIEF[k];return{id:s.id,num:stageNumber(s.id),group:k,groupName:MODULES[k].name,groupEn:MOD_EN[k],status:st,fresh:r.freshClear===true,title:LEVELS[s.duration],sub:'観察 '+s.duration+'秒',brief:{name:MODULES[k].name,rows:[['内容',esc(b[0])],['観察時間',nb(s.duration+'秒')+'（終わると盤面は消えます）'],['報告',esc(b[1])]]}}}))},
+  next(){const last=read(LAST_KEY,null),track=last?.id==='memory'?memoryTrack(last.stage):[];const s=track.find(x=>!stageRecord(x.id).cleared&&stageUnlocked(x.id))||continueStage(MISSIONS[0]);return s?{id:s.id,title:MODULES[s.kind].name,detail:memoryLevelName(s,s.duration)+'・観察'+s.duration+'秒'+(s.hard?' × '+s.hard.boards+'盤面':''),seen:!!stageRecord(s.id).seen}:null},
+  after(id){const s=nextStage(id);return s?MODULES[s.kind].name+'・'+memoryLevelName(s,s.duration):null},
+  stages(){return KEYS.flatMap(k=>MISSIONS[0].stages.filter(s=>s.kind===k).map(s=>{const r=stageRecord(s.id),st=stageState(s.id),b=(s.hard?MEMORY_HARD_COPY:MOD_BRIEF)[k];return{id:s.id,num:stageNumber(s.id),group:k,groupName:MODULES[k].name,groupEn:MOD_EN[k],status:st,fresh:r.freshClear===true,title:memoryLevelName(s,s.duration),sub:'観察 '+s.duration+'秒'+(s.hard?' × '+s.hard.boards+'盤面':''),brief:{name:MODULES[k].name,rows:[['内容',esc(b[0])],['観察時間',nb(s.duration+'秒')+(s.hard?' × '+s.hard.boards+'盤面':'')+'（終わると盤面は消えます）'],['報告',esc(b[1])]]}}}))},
   start(id){return startStage(id)},
   recent(){const r=store.records[store.records.length-1];return r?{at:r.at,text:(MODULES[r.kind]?.name??r.kind)+'　'+r.score+' / '+r.total+(r.retry?'（復習）':'')}:null},
   panel(){
    const ss=MISSIONS[0].stages,tgt=continueStage(MISSIONS[0]),played=s=>{const r=stageRecord(s.id);return !!(r.seen||r.cleared)};
    if(!ss.some(played)&&!store.records.length&&!store.exams.length)return '';
-   const rows=ss.filter(s=>played(s)||s===tgt).map(s=>{const r=stageRecord(s.id),p=played(s);return '<tr><td>'+esc(MODULES[s.kind].name+'・'+LEVELS[s.duration])+'</td><td>'+(p?'自由訓練':'—')+'</td><td>'+(r.best!=null?bestText(s.kind,r.best):'—')+'</td><td>'+(r.cleared?(r.freshClear?'クリア':'旧版クリア'):p?'開始済み':'未挑戦')+'</td></tr>'}).join('');
+   const rows=ss.filter(s=>played(s)||s===tgt).map(s=>{const r=stageRecord(s.id),p=played(s);return '<tr><td>'+esc(MODULES[s.kind].name+'・'+memoryLevelName(s,s.duration))+'</td><td>'+(p?'自由訓練':'—')+'</td><td>'+(r.best!=null?(s.hard?Math.round(r.best*s.hard.questions/100)+' / '+s.hard.questions:bestText(s.kind,r.best)):'—')+'</td><td>'+(r.cleared?(r.freshClear?'クリア':'旧版クリア'):p?'開始済み':'未挑戦')+'</td></tr>'}).join('');
    const exam=DURATIONS.filter(d=>store.examStats[d]).map(d=>{const a=store.examStats[d];return kv(d+'秒','ベスト '+(a.best??'—')+'点・直近 '+(a.last?a.last.pct+'点（'+rank(a.last.pct)+'）':'—'))}).join('');
    const free=KEYS.flatMap(k=>DURATIONS.filter(d=>store.stats[k+':'+d]).map(d=>{const a=store.stats[k+':'+d];return kv(esc(MODULES[k].name)+'・'+d+'秒','ベスト '+(a.best??'—')+'点・直近 '+(a.last?a.last.pct+'点'+(a.last.retry?'（復習）':''):'—')+'・'+(a.count??0)+'回')})).join('');
-   const recs=[...store.records].reverse().slice(0,10).map(r=>kv(esc(MODULES[r.kind]?.name??r.kind)+'・'+r.duration+'秒',dateFmt(r.at)+'　'+r.pct+'点'+(r.retry?'（復習）':''))).join('');
+   const recs=[...store.records].reverse().slice(0,10).map(r=>kv(esc(MODULES[r.kind]?.name??r.kind)+'・'+(memoryStage(r.stageId)?.hard?.name??r.duration+'秒'),dateFmt(r.at)+'　'+r.pct+'点'+(r.retry?'（復習）':''))).join('');
    return (rows?'<div class="card rectable"><table><thead><tr><th>ステージ</th><th>区分</th><th>初見ベスト</th><th>状態</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'')+(exam?'<div class="card"><p class="subcap">配属審査</p>'+exam+'</div>':'')+(free?'<div class="card"><p class="subcap">種目別の直近・自己ベスト</p>'+free+'</div>':'')+(recs?'<div class="card"><p class="subcap">最近の訓練</p>'+recs+'</div>':'');
   }},
  {id:'weekday',file:'02',name:'曜日当て',en:'CALENDAR INTELLIGENCE',lead:'日付から曜日を暗算。月コード、うるう年、年代ミックスの3ステージ。',flow:FLOW_PLAIN,
@@ -1167,18 +1269,18 @@ function startExam(){
   return launch(KEYS[0],false,prepared);
 }
 const modeLabel=()=>(state.stageId?'任務遂行中':state.exam?'配属審査 '+(state.exam.step+1)+' / '+KEYS.length:'自由訓練')+(state.retry?'・復習':'');
-const memTitle=()=>nb(MODULES[state.kind].name)+nb('・'+LEVELS[state.duration]);
+const memTitle=()=>nb(MODULES[state.kind].name)+nb('・'+memoryLevelName(memoryStage(state.stageId),state.duration));
 const emptyBoard=()=>'<div class="board" aria-hidden="true">'+POS.map(()=>'<div class="cell emptycell"></div>').join('')+'</div>';
 function brief(){
-  const d=state.duration;
-  const body=(state.interrupt?'<div class="notice" role="alert">画面が切り替わったため、観察を中止しました。新しい問題で最初から挑戦できます。</div>':'')+'<div class="filebox"><div class="doc" id="fileDoc">機密</div><h2>ファイルが届いています</h2><p class="sub">'+nb('開くと観察開始。')+nb(d+'秒で盤面は消えます。')+'</p>'+(state.interrupt?btn('新しい問題で最初から','restart-new',true):btn('ファイルを開く','observe',true,'id="phOpen"'))+'<div class="btnrow center">'+btn(bgmPlaying?'BGMを止める':'BGMを再生する','bgm-toggle')+'</div></div>';
+  const d=state.duration,hard=memoryStage(state.stageId)?.hard;
+  const body=(state.interrupt?'<div class="notice" role="alert">画面が切り替わったため、観察を中止しました。新しい問題で最初から挑戦できます。</div>':'')+'<div class="filebox"><div class="doc" id="fileDoc">機密</div><h2>ファイルが届いています</h2><p class="sub">'+nb('開くと観察開始。')+nb(hard?'各盤面は'+d+'秒。順番に'+hard.boards+'枚を観察します。':d+'秒で盤面は消えます。')+(hard?'<br>'+esc(MEMORY_HARD_COPY[state.kind][0])+'。':'')+'</p>'+(state.interrupt?btn('新しい問題で最初から','restart-new',true):btn('ファイルを開く','observe',true,'id="phOpen"'))+'<div class="btnrow center">'+btn(bgmPlaying?'BGMを止める':'BGMを再生する','bgm-toggle')+'</div></div>';
   return playScreen({back:'leave',eyebrow:modeLabel(),title:memTitle(),flow:FLOW_OBSERVE,step:0,desk:'<figure class="deskfig"><img src="assets/desk-files.jpg" alt="夜の机に置かれた、封蝋で閉じられたファイルと封筒" width="1400" height="933" decoding="async"><figcaption>FILE 01 — 取扱注意</figcaption></figure>',body});
 }
 function prop(o){let k=o.id, a=iconImg(k);if(k==='key'&&o.color)a+=iconImg(o.color);const val=o.digits?`<span class="digits">${esc(o.digits)}</span>`:'';return `<div class="prop ${k==='key'&&o.color?'keytag':''} ${k==='watch'?'watch':''} ${COLORS.includes(k)?'tag':''}" role="img" aria-label="${esc(N[k]+(o.color?' '+N[o.color]:'')+(o.digits?' '+o.digits:''))}">${a}${val}</div>`}
 function board(data,review=false){return `<div class="board" data-board="${review?'review':'live'}" aria-label="${review?'採点後の証拠盤面':'証拠品の提示盤面'}">${data.map((o,i)=>`<div class="cell"><span class="pos">${POS[i]}</span>${prop(o)}</div>`).join('')}</div>`}
 function stage(){
   const ph=state.phase;let body;
-  if(ph==='show')body='<p class="sub center">盤面を覚えてください。</p><div class="timer" id="time-label">'+state.duration+'.0</div><div class="timerbar"><i id="timer-fill"></i></div>'+(state.kind==='change'?'<p class="sub center">盤面 '+(state.boardIndex+1)+' / 2</p>':'')+board(state.round.boards[state.boardIndex]);
+  if(ph==='show')body='<p class="sub center">盤面を覚えてください。</p><div class="timer" id="time-label">'+state.duration+'.0</div><div class="timerbar"><i id="timer-fill"></i></div>'+(state.round.boards.length>1?'<p class="sub center">盤面 '+(state.boardIndex+1)+' / '+state.round.boards.length+'</p>':'')+board(state.round.boards[state.boardIndex]);
   else if(ph==='countdown')body='<p class="sub center">提示まで</p><div class="timer" id="count">3</div><div class="timerbar"><i></i></div>'+emptyBoard();
   else if(ph==='gap')body='<p class="sub center">次の盤面を準備中。</p><div class="timer">Ⅱ</div><div class="timerbar"><i style="transform:scaleX(0)"></i></div>'+emptyBoard();
   else body='<p class="sub center">素材を準備中</p><div class="timer">—</div><div class="timerbar"><i></i></div>'+emptyBoard();
@@ -1193,7 +1295,7 @@ function openFile(b){
   b.disabled=true;doc.classList.add('opening');schedule(()=>{if(state.page==='brief')observe()},mt('--m-open'));
 }
 async function observe(){if(state.page!=='brief'||state.interrupt||!state.round)return;clearTimers();state.page='stage';state.phase='loading';state.boardIndex=0;state.sealed=false;state.answers=[];state.index=0;state.draft=null;render();window.scrollTo(0,0);let t=token;try{await ready}catch(e){if(t===token){state.page='brief';state.phase=null;render();$('main').insertAdjacentHTML('afterbegin','<div class="notice">素材を読み込めませんでした。再度開始してください。</div>')}return}if(t!==token)return;if(document.hidden){interrupt();return}state.phase='countdown';render();const start=performance.now();const tick=()=>{if(t!==token)return;if(document.hidden){interrupt();return}const remain=3000-(performance.now()-start);if(remain<=0){showBoard(0,t);return}const el=$('#count');if(el)el.textContent=Math.ceil(remain/1000);raf=requestAnimationFrame(tick)};schedule(()=>showBoard(0,t),3000,t);raf=requestAnimationFrame(tick)}
-function showBoard(i,t){if(t!==token||state.page!=='stage'||(i===0&&state.phase!=='countdown')||(i===1&&state.phase!=='gap'))return;cancelAnimationFrame(raf);if(document.hidden){interrupt();return}state.phase='show';state.boardIndex=i;stageSeen();render();let started=false;const expire=()=>{if(t!==token||state.phase!=='show'||state.boardIndex!==i)return;cancelAnimationFrame(raf);deadline=0;if(i+1<state.round.boards.length){state.phase='gap';state.boardIndex=i+1;render();schedule(()=>showBoard(i+1,t),1100,t)}else{state.phase=null;state.page='question';state.index=0;state.draft=null;render();window.scrollTo(0,0)}};const frame=()=>{if(t!==token||state.phase!=='show'||state.boardIndex!==i)return;if(document.hidden){interrupt();return}const now=performance.now();if(!started){started=true;deadline=now+state.duration*1000;schedule(expire,state.duration*1000,t)}const remaining=deadline-now;if(remaining<=0){expire();return}const bar=$('#timer-fill'),txt=$('#time-label');if(bar)bar.style.transform=`scaleX(${Math.max(0,remaining/(state.duration*1000))})`;if(txt)txt.textContent=(remaining/1000).toFixed(1);raf=requestAnimationFrame(frame)};raf=requestAnimationFrame(frame)}
+function showBoard(i,t){if(t!==token||state.page!=='stage'||(i===0&&state.phase!=='countdown')||(i>0&&state.phase!=='gap'))return;cancelAnimationFrame(raf);if(document.hidden){interrupt();return}state.phase='show';state.boardIndex=i;stageSeen();render();let started=false;const expire=()=>{if(t!==token||state.phase!=='show'||state.boardIndex!==i)return;cancelAnimationFrame(raf);deadline=0;if(i+1<state.round.boards.length){state.phase='gap';state.boardIndex=i+1;render();schedule(()=>showBoard(i+1,t),1100,t)}else{state.phase=null;state.page='question';state.index=0;state.draft=null;render();window.scrollTo(0,0)}};const frame=()=>{if(t!==token||state.phase!=='show'||state.boardIndex!==i)return;if(document.hidden){interrupt();return}const now=performance.now();if(!started){started=true;deadline=now+state.duration*1000;schedule(expire,state.duration*1000,t)}const remaining=deadline-now;if(remaining<=0){expire();return}const bar=$('#timer-fill'),txt=$('#time-label');if(bar)bar.style.transform=`scaleX(${Math.max(0,remaining/(state.duration*1000))})`;if(txt)txt.textContent=(remaining/1000).toFixed(1);raf=requestAnimationFrame(frame)};raf=requestAnimationFrame(frame)}
 const fmtAns=(v)=>Array.isArray(v)?v.join('・'):v===''||v===null||v===undefined?'未回答':String(v);
 /* 封印: 時間切れの瞬間に盤面は描かない(提示の秒数は今までの仕組みのまま)。空の紙だけが消えてから封印面を出す */
 const sealPending=()=>state.page==='question'&&state.index===0&&!state.sealed&&!!state.round&&state.answers.length===0;
@@ -1215,7 +1317,7 @@ function question(){
 }
 function valid(q,v){if(q.type==='multi')return Array.isArray(v)&&v.length===q.count;if(q.type==='input'){let x=normalize(q,v);return q.format==='time'?/^\d{2}:\d{2}$/.test(x)&&+x.slice(0,2)<24&&+x.slice(3)<60:/^\d{4}$/.test(x)}return typeof v==='string'&&q.options.includes(v)}
 function answer(skip=false){if(state.page!=='question')return;let q=state.round.questions[state.index];if(!skip&&!valid(q,state.draft))return;state.answers.push(skip?null:(q.type==='multi'?[...state.draft]:normalize(q,state.draft)));state.index++;state.draft=null;if(state.index<state.round.questions.length){render();window.scrollTo(0,0);return}finishRound()}
-function updateStats(r){const key=r.kind+':'+r.duration;const a=store.stats[key]||{best:null,count:0,last:null};a.count++;a.last={pct:r.pct,retry:r.retry,at:r.at};if(!r.retry)a.best=a.best===null?r.pct:Math.max(a.best,r.pct);store.stats[key]=a}
+function updateStats(r){if(typeof r.stageId==='string'&&/^memory-.+-(expert|master)$/.test(r.stageId))return;const key=r.kind+':'+r.duration;const a=store.stats[key]||{best:null,count:0,last:null};a.count++;a.last={pct:r.pct,retry:r.retry,at:r.at};if(!r.retry)a.best=a.best===null?r.pct:Math.max(a.best,r.pct);store.stats[key]=a}
 function updateExamStats(r){const a=store.examStats[r.duration]||{best:null,last:null};a.best=a.best===null?r.pct:Math.max(a.best,r.pct);a.last={pct:r.pct,at:r.at};store.examStats[r.duration]=a}
 function persist(){write(STORE,store)}
 function finishRound(){const mod=MODULES[state.kind],details=state.round.questions.map((q,i)=>({label:q.label,text:q.text,correct:fmtAns(q.answer),given:fmtAns(state.answers[i]),ok:(mod.grade||grade)(q,state.answers[i])}));const score=details.filter(d=>d.ok).length,total=details.length,pct=Math.round(score*100/total);const r={id:uid(),roundId:state.round.id,kind:state.kind,duration:state.duration,retry:state.retry,score,total,pct,at:Date.now(),details};if(state.stageId)r.stageId=state.stageId;store.records.push(r);updateStats(r);recordStage(r);if(store.records.length>500)store.records.splice(0,store.records.length-500);if(state.exam&&!state.retry&&!state.exam.rounds[state.exam.step])state.exam.rounds[state.exam.step]={...r,round:state.round};persist();state.result=r;state.review=false;setPage('result')}
@@ -1241,7 +1343,7 @@ function nextAction(r){
 }
 function result(){
   const r=state.result,id=state.stageId,bad=r.details.filter(d=>!d.ok);
-  return dossier({stamp:outcomeHTML(r.score,r.total,r.retry),title:nb(esc(MODULES[r.kind].name))+nb('・'+LEVELS[r.duration])+nb('（観察 '+r.duration+'秒）'),sub:r.retry?'':'初見の記録です。',
+  return dossier({stamp:outcomeHTML(r.score,r.total,r.retry),title:nb(esc(MODULES[r.kind].name))+nb('・'+memoryLevelName(memoryStage(id),r.duration))+nb('（観察 '+r.duration+'秒）'),sub:r.retry?'':'初見の記録です。',
     items:r.details.map(d=>kv(esc(d.label),d.ok?'正解':d.given==='未回答'?'未回答':'不正解')).join('')+kv('審査官','<span class="redact" role="img" aria-label="伏せられています">■■■■</span>'),
     extra:state.review?'<div class="sec review" id="review"><div class="card paper">'+state.round.boards.map((b,i)=>'<h3>証拠盤面 '+(i+1)+'</h3>'+board(b,true)).join('')+'</div></div>':'',
     trip:bad.length?bad.map(d=>kv(esc(d.label),d.given==='未回答'?'未回答で進んだ':'「'+esc(d.correct)+'」ではなく「'+esc(d.given)+'」と報告')+aiReviewButton(MODULES[r.kind].name,d.text,d.given,d.correct,memoryEvidence(state.round?.boards))).join(''):'<p class="sub">つまずきなし。全項目が一致。</p>',
