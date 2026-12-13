@@ -418,6 +418,8 @@ h1,h2,h3,.kv>b,.kv>span,.note,.brief dd,td{
  --yoru:#0e1117;--yoru-panel:#1b222d;--yoru-line:#3d4655;
  --moon:#f0ede6;--moon-sub:#bdc6d2;--hair:#354050;--hair-2:#66768a;
 }
+.hero img{object-position:65% 52%}
+.hero .veil{background:linear-gradient(to top,#0b0f17f2 0%,#0b0f17b3 22%,#0b0f1726 56%,transparent 86%)}
 .hero .htext,.hero .vt,.band .btext{color:#f3eee1}
 .hero .htext .en,.band .btext .en{color:#e7ddc6}
 .hero .vt{border:0;background:none;text-shadow:0 1px 8px #0b0e15}
@@ -1092,7 +1094,7 @@ function homeHub(){
   const last=store.exams[store.exams.length-1],after=go&&go.ev.after?go.ev.after(go.n.id):null;
   const cta=go?(started?btn('続きから再開する','event-start',true,'data-event="'+esc(go.ev.id)+'" data-stage="'+esc(go.n.id)+'"'):btn('最初の任務を選ぶ','mission',true)):btn('任務を確認','mission',true);
   const resume=go?'<h3 class="rtitle">'+nb(esc(go.ev.name)+'任務・')+nb(esc(go.n.title))+'</h3><p class="rsub">'+nbParts((go.n.seen?'前回：':'')+go.n.detail)+'</p>':'<h3 class="rtitle">全ステージをクリア</h3><p class="rsub"></p>';
-  return '<section class="screen" aria-labelledby="h-home"><div class="hero"><img src="assets/kv-steppe.jpg" alt="夜明けの草原の地平線と、遠くに立つ一人の後ろ姿" width="1600" height="900" decoding="async"><div class="veil"></div><span class="vt" aria-hidden="true">別班</span><div class="htext"><p class="en">SPECIAL ASSIGNMENT DIVISION</p><h1 id="h-home">別班配属テスト</h1></div></div>'
+  return '<section class="screen" aria-labelledby="h-home"><div class="hero"><img src="assets/world-command.webp" alt="地下司令室の世界地図と机上の機密書類" width="1440" height="810" fetchpriority="high" decoding="async"><div class="veil"></div><span class="vt" aria-hidden="true">別班</span><div class="htext"><p class="en">SPECIAL ASSIGNMENT DIVISION</p><h1 id="h-home">別班配属テスト</h1></div></div>'
    +'<div class="hero-body"><p class="eyebrow">司令室</p><h2 class="board-h">今日の作戦ボード</h2><div class="hero-grid"><div class="card"><div class="ringbox"><svg class="ring" viewBox="0 0 120 120" role="img" aria-label="進捗 '+t.total+'ユニット中 '+t.done+' クリア"><circle class="bgc" cx="60" cy="60" r="50" fill="none" stroke-width="6"/><circle class="fgc" cx="60" cy="60" r="50" fill="none" stroke-width="6" stroke-dasharray="314" stroke-dashoffset="'+off+'" transform="rotate(-90 60 60)"/><text x="60" y="60" text-anchor="middle">'+t.done+' / '+t.total+'</text><text class="sub" x="60" y="80" text-anchor="middle">クリア</text></svg><div><div>'+resume+'</div><div class="resume-action">'+cta+'</div></div></div></div>'
    +'<div class="card" aria-label="進捗の内訳">'+kv('残りステージ',String(t.total-t.done))+(after?kv('次の解放まで','あと 1 クリア')+kv('次の解放',esc(after)):'')+kv('配属審査',last?esc(rank(last.pct))+'・'+last.pct+'点':'未受験')+'</div></div>'
    +'<div class="sec"><h2>訓練と審査</h2><div class="grid grid2">'+modeRows()+'</div></div>'
