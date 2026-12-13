@@ -829,11 +829,11 @@ function iqResult(){
 
 /* Shared flow for generated drills: presentations are different, persistence and scoring are not. */
 const FIELD_CONFIGS=[
- {id:'reception',file:'04',name:'潜入レセプション',en:'FACE & NAME',lead:'招待客の顔と名前、会話の手がかりを覚える。',summary:'一度だけ会った5人の顔と名前を覚える',topics:['顔と名前','顔と会話','名前と会話を照合'],generator:'generateReception'},
- {id:'radio',file:'05',name:'無線傍受',en:'SIGNAL DESK',lead:'一度だけ音声を聞き、最後に有効な指示を報告する。',summary:'耳だけで記憶し、途中の変更も聞き逃さない',topics:['基本連絡','変更連絡','複数人の最終指示'],generator:'generateRadio'},
- {id:'mental',file:'06',name:'暗算決裁',en:'MENTAL ESTIMATES',lead:'割引・年額・予算差を、計算機を使わずに見積もる。',summary:'金額や予算を、その場で暗算する',topics:['単価・合計','割引・比較','予算差を数字で回答'],generator:'generateMental'}
+ {id:'reception',file:'04',name:'潜入レセプション',en:'FACE & NAME',lead:'招待客の顔と名前、会話の手がかりを覚える。',summary:'一度だけ会った5人の顔と名前を覚える',topics:['顔と名前','顔と会話','名前と会話を照合','顔・名前・話題・部屋','手がかりを逆引き・識別バッジ'],generator:'generateReception'},
+ {id:'radio',file:'05',name:'無線傍受',en:'SIGNAL DESK',lead:'一度だけ音声を聞き、最後に有効な指示を報告する。',summary:'耳だけで記憶し、途中の変更も聞き逃さない',topics:['基本連絡','変更連絡','複数人の最終指示','4件の同時変更・逆引き','連続変更・最終予定の照合'],generator:'generateRadio'},
+ {id:'mental',file:'06',name:'暗算決裁',en:'MENTAL ESTIMATES',lead:'割引・年額・予算差を、計算機を使わずに見積もる。',summary:'金額や予算を、その場で暗算する',topics:['単価・合計','割引・比較','予算差を数字で回答','途中変更・割引・割合・分岐点','逆算・段階料金・複数条件'],generator:'generateMental'}
 ];
-const FIELD_LEVELS=['初級','中級','上級'];
+const FIELD_LEVELS=['初級','中級','上級','特級','最上級'];
 const FIELD_FLOW=['ファイル','受信・観察','報告','審査印'];
 let fieldRound=null, fieldSpeech=null;
 const fieldKey=(id,part)=>'betsuhan-field-v1-'+id+'-'+part;
@@ -842,13 +842,13 @@ const fieldUnlocked=(records,i)=>i===0||records[i]?.cleared===true||records[i-1]
 function fieldEvent(cfg){
  const {id,file,name,en,lead,summary,topics}=cfg;
  const detail=(i)=>({id:String(i),title:FIELD_LEVELS[i],detail:topics[i]+'・5問'});
- return {id,file,name,en,lead,flow:id==='mental'?FLOW_PLAIN:FIELD_FLOW,card:{image:'assets/mission-'+id+'.svg',summary,meta:'全3ステージ'},
-  progress(){const data=fieldStats(id);return {done:FIELD_LEVELS.filter((_,i)=>data[i]?.cleared===true).length,total:3}},
+ return {id,file,name,en,lead,flow:id==='mental'?FLOW_PLAIN:FIELD_FLOW,card:{image:'assets/mission-'+id+'.svg',summary,meta:'全'+FIELD_LEVELS.length+'ステージ'},
+  progress(){const data=fieldStats(id);return {done:FIELD_LEVELS.filter((_,i)=>data[i]?.cleared===true).length,total:FIELD_LEVELS.length}},
   next(){const data=fieldStats(id);const i=FIELD_LEVELS.findIndex((_,j)=>!data[j]?.cleared&&fieldUnlocked(data,j));return i<0?null:{...detail(i),seen:!!data[i]}},
   after(stage){return FIELD_LEVELS[+stage+1]?name+'・'+FIELD_LEVELS[+stage+1]:null},
   stages(){const data=fieldStats(id);return FIELD_LEVELS.map((title,i)=>({id:String(i),title,sub:topics[i],status:data[i]?.cleared?'cleared':!fieldUnlocked(data,i)?'locked':data[i]?'attempted':'ready',
    brief:{name,rows:[['内容',esc(lead)],['問題','初見の5問。全問正解で次の難易度を解放。'],...(id==='radio'?[['音声','消音を解除してください。']]:[])]}}))},
-  start(stage){return /^[0-2]$/.test(stage)&&fieldStart(cfg,Number(stage))},
+  start(stage){return /^\d+$/.test(stage)&&fieldStart(cfg,Number(stage))},
   recent(){return Object.values(fieldStats(id)).filter(x=>Number.isFinite(x?.at)).sort((a,b)=>b.at-a.at).slice(0,1).map(x=>({at:x.at,text:name+'　'+x.last+' / 5'}))[0]??null},
   panel(){const data=fieldStats(id);const rows=FIELD_LEVELS.map((title,i)=>data[i]?kv(title,(data[i].best??0)+' / 5'+(data[i].cleared?'・合格':'')):'').join('');return rows?'<div class="card paper">'+rows+'</div>':''}
  };
@@ -859,7 +859,7 @@ function fieldKeys(cfg,pack){
  return ['evidence:'+pack.signature];
 }
 function fieldStart(cfg,level){
- if(!fieldUnlocked(fieldStats(cfg.id),level))return false;
+ if(!Number.isInteger(level)||!FIELD_LEVELS[level]||!fieldUnlocked(fieldStats(cfg.id),level))return false;
  const make=window.BetsuhanMissionContent?.[cfg.generator];
  if(typeof make!=='function'){toast('任務データを読み込めません。画面を更新してもう一度お試しください。');return false}
  const key=fieldKey(cfg.id,'history'),history=read(key,[]);
@@ -896,16 +896,16 @@ function fieldFaces(){
  function advance(){
   if(fieldRound!==r||state.page!=='field-play'||r.phase!=='observe')return;
   if(++r.card>=r.pack.cards.length){r.phase='distractor';fieldRefresh();return}
-  fieldRefresh();schedule(advance,[4500,3300,2500][r.level]);
+  fieldRefresh();schedule(advance,[4500,3300,2500,3800,4700][r.level]);
  }
- schedule(advance,[4500,3300,2500][r.level]);
+ schedule(advance,[4500,3300,2500,3800,4700][r.level]);
 }
 // Radio audio: Gemini TTS parts made in advance (assets/radio-voice.js), played in order with Web Audio.
 // Pauses in seconds after a part ending in 、 / 。 inside a line / at a line end; beginners get longer pauses.
 // Two separate limits: loading + start (fetch, decode, resume) must finish within RADIO_START_LIMIT ms; once the parts
 // are scheduled, the last one must end within its scheduled end + RADIO_END_MARGIN ms. Anything else (a part with no
 // audio, a failed fetch/decode, an exception, an interruption, a callback arriving after any of these) is not scored.
-const RADIO_GAP={comma:.14,sentence:.45,line:.8,end:0},RADIO_PACE=[1.3,1.15,1],RADIO_START_LIMIT=15000,RADIO_END_MARGIN=10000;
+const RADIO_GAP={comma:.14,sentence:.45,line:.8,end:0},RADIO_PACE=[1.3,1.15,1,1,1],RADIO_START_LIMIT=15000,RADIO_END_MARGIN=10000;
 const RADIO_STATUS={loading:'音声を読み込んでいます。',playing:'再生が終わると問題が表示されます。'};
 function fieldHear(){
  const r=fieldRound;let session=null,ctx=null;
@@ -1009,7 +1009,7 @@ function fieldAnswer(value){
 }
 function fieldResult(){
  const r=fieldRound,{cfg,pack,level}=r;
- const title=cfg.name+'・'+FIELD_LEVELS[level],next=r.saved&&r.score===5&&level<2;
+ const title=cfg.name+'・'+FIELD_LEVELS[level],next=r.saved&&r.score===5&&level+1<FIELD_LEVELS.length;
  const answers=pack.questions.map((q,i)=>{
   const ok=String(q.answer)===r.answers[i];
   return '<div class="iq-explain">'+kv('問 '+(i+1),ok?'正解':'不正解')+reviewCopy(q,r.answers[i],q.explanation)+
