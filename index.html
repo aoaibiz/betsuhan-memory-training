@@ -659,7 +659,9 @@ const WD_KEY='betsuhan-weekday-v1';
 const WD_LEVELS=[
   {name:'初級：月コード',desc:'1900年代・平年の3〜12月',tag:'月コードと余り'},
   {name:'中級：うるう年',desc:'1900・2000年代の1〜2月を中心に',tag:'うるう年なら1〜2月だけ −1'},
-  {name:'上級：年代ミックス',desc:'1900〜2099年、全12か月から出題',tag:'世紀補正とうるう年を見抜く'}
+  {name:'上級：年代ミックス',desc:'1900〜2099年、全12か月から出題',tag:'世紀補正とうるう年を見抜く'},
+  {name:'特級：月またぎ',desc:'前後の日数から求める。月末や2月、年末をまたぐ',tag:'基準の曜日を出して、日数を前後にずらす'},
+  {name:'最上級：暦の折り返し',desc:'週と日を2回ずらす。月・年・うるう日の境目が混ざる',tag:'前後の符号をそろえてから、7日単位をまとめる'}
 ];
 const wdSaved=read(WD_KEY,{});
 let wdStats=wdSaved&&typeof wdSaved==='object'&&!Array.isArray(wdSaved)?wdSaved:{};
@@ -678,6 +680,26 @@ function wdRandom(min,max,months,filter=()=>true){
   const m=months[rng(months.length)],n=new Date(Date.UTC(y,m,0)).getUTCDate();
   return wdDate(y,m,1+rng(n));
 }
+function wdShift({y,m,d},days){
+  const utc=new Date(Date.UTC(y,m-1,d+days));
+  return wdDate(utc.getUTCFullYear(),utc.getUTCMonth()+1,utc.getUTCDate());
+}
+const wdShiftLabel=days=>Math.abs(days)+'日'+(days>0?'後':'前');
+const wdWeekShiftLabel=days=>Math.floor(Math.abs(days)/7)+'週間と'+(Math.abs(days)%7)+'日'+(days>0?'後':'前');
+const wdPrompt=x=>!x.base?wdLabel(x)+'は何曜日？':x.first==null?
+  wdLabel(x.base)+'の'+wdShiftLabel(x.delta)+'は何曜日？':
+  wdLabel(x.base)+'の'+wdWeekShiftLabel(x.first)+'。そこから'+wdShiftLabel(x.second)+'は何曜日？';
+function wdBoundary(level,kind){
+  // Anchor near ordinary month-end, year-end, leap day, ordinary February or a 1900/2000 date.
+  const y=kind===2?1904+4*rng(49):kind===3?1901+4*rng(49):kind===4?(rng(2)?1900:2000)+rng(21):1901+rng(198);
+  const m=kind===0?[1,3,4,5,6,7,8,9,10,11][rng(10)]:kind===1?12:2;
+  const end=new Date(Date.UTC(y,m,0)).getUTCDate(),sign=rng(2)?1:-1;
+  const base=sign>0?wdDate(y,m,end-rng(4)):wdShift(wdDate(y,m,end),1+rng(4));
+  const first=level===4?sign*(9+rng(5)+7*rng(5)):null;
+  const second=first==null?null:-sign*(1+rng(4));
+  const delta=first==null?sign*(4+rng(9)):first+second;
+  return {...wdShift(base,delta),base,delta,first,second};
+}
 function wdSet(level,previous=[]){
   const months=Array.from({length:12},(_,i)=>i+1);
   const tasks=level===0?Array.from({length:5},()=>()=>wdRandom(1900,1999,months.slice(2),y=>!wdLeap(y))):
@@ -689,8 +711,12 @@ function wdSet(level,previous=[]){
       ()=>wdRandom(1900,1999,months),()=>wdRandom(2000,2099,months),
       ()=>wdRandom(1904,2096,[1,2],wdLeap),()=>wdRandom(1900,2099,months),()=>wdRandom(1900,2099,months)
     ];
+  const makers=level>=3?Array.from({length:5},(_,i)=>()=>wdBoundary(level,i)):tasks;
   const seen=new Set(previous.filter(x=>x&&Number.isInteger(x.y)).map(wdLabel));
-  return shuffle(tasks.map(make=>{for(let i=0;i<256;i++){const x=make();if(!seen.has(wdLabel(x))){seen.add(wdLabel(x));return x}}throw Error('no fresh date')}));
+  return shuffle(makers.map(make=>{for(let i=0;i<256;i++){
+    const x=make();
+    if(x.y>=1900&&x.y<=2099&&!seen.has(wdLabel(x))){seen.add(wdLabel(x));return x}
+  }throw Error('no fresh date')}));
 }
 const wdUnlocked=i=>!!WD_LEVELS[i]&&(i===0||wdStats[i]?.cleared===true||wdStats[i-1]?.cleared===true);
 function wdGo(i){
@@ -723,7 +749,9 @@ const IQ_KEY='betsuhan-iq-progress-v1',IQ_HISTORY='betsuhan-iq-questions-v1';
 const IQ_LEVELS=[
   {name:'初級',topic:'数の規則・基本の論理'},
   {name:'中級',topic:'複合ルール・並び順'},
-  {name:'上級',topic:'入れ子の規則・条件推理'}
+  {name:'上級',topic:'入れ子の規則・条件推理'},
+  {name:'特級',topic:'5人の並び・複数の数的条件'},
+  {name:'最上級',topic:'6人の並び・条件が連鎖する推理'}
 ];
 const IQ_N=5;
 const iqStored=read(IQ_KEY,{});
@@ -736,10 +764,49 @@ function iqNumeric(prompt,answer,why){
   return {prompt,answer:String(answer),options:shuffle([answer,...offsets.map(d=>answer+d)].map(String)),why};
 }
 function iqText(prompt,answer,options,why){return {prompt,answer,options:shuffle(options.slice()),why}}
-function iqNames(){
-  return shuffle(['アキ','イオ','ウタ','エナ','カイ','ケイ','サラ','ジン','スイ','トワ','ナオ','ハル','ヒナ','マコ','ユウ','レン']).slice(0,4);
+function iqNames(count=4){
+  return shuffle(['アキ','イオ','ウタ','エナ','カイ','ケイ','サラ','ジン','スイ','トワ','ナオ','ハル','ヒナ','マコ','ユウ','レン']).slice(0,count);
 }
 const iqSequence=terms=>terms.join('、')+'、？';
+function iqPermute(a){
+  return a.length<2?[a]:a.flatMap((x,i)=>iqPermute(a.filter((_,j)=>j!==i)).map(row=>[x,...row]));
+}
+const IQ_ORDERINGS=[iqPermute([0,1,2,3,4]),iqPermute([0,1,2,3,4,5])];
+function iqOrder(n){
+  const names=iqNames(n),hidden=shuffle(names.map((_,i)=>i)),pos=hidden.map((_,i)=>hidden.indexOf(i));
+  const constraints=[];
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+    const [l,r]=pos[i]<pos[j]?[i,j]:[j,i],gap=pos[r]-pos[l];
+    constraints.push({line:names[l]+'は'+names[r]+'より左',check:p=>p[l]<p[r]});
+    constraints.push({line:names[l]+'と'+names[r]+'の間には'+(gap-1)+'人いる',check:p=>Math.abs(p[l]-p[r])===gap,mixed:true});
+    if(gap>1)constraints.push({line:names[l]+'と'+names[r]+'は隣り合わない',check:p=>Math.abs(p[l]-p[r])>1,mixed:true});
+  }
+  let pool=IQ_ORDERINGS[n-5],used=[];
+  // Sample a mix of direction/gap clues. Add no clue that leaves the candidate set unchanged.
+  for(const c of shuffle(constraints)){
+    const reduced=pool.filter(c.check);if(reduced.length===pool.length)continue;
+    pool=reduced;used.push(c);if(pool.length===1)break;
+  }
+  if(pool.length!==1)return null;
+  for(const c of [...used]){const rest=used.filter(x=>x!==c);if(IQ_ORDERINGS[n-5].filter(p=>rest.every(x=>x.check(p))).length===1)used=rest}
+  if(used.length<n-1||!used.some(c=>c.mixed))return null;
+  const slot=1+rng(n-2),solution=pool[0],answer=names[solution.indexOf(slot)];
+  const clues=shuffle(used.map(c=>c.line));
+  const opts=[answer,...shuffle(names.filter(x=>x!==answer)).slice(0,3)];
+  const q=iqText(n+'人が横一列に並びます。'+clues.join('。')+'。左から'+(slot+1)+'番目は誰？',answer,opts,
+    '「より左」は順番、「間に何人」は位置の差を表します。両方が合う並びは、左から '+hidden.map(i=>names[i]).join(' → ')+' だけ。'+(slot+1)+'番目は '+answer+' です。');
+  return {...q,noveltyKey:'順序推理:'+clues.slice().sort().join('。')+'：'+slot,orderProof:{clues,names,slot}};
+}
+function iqCoin(){
+ const dogs=iqInt(3,40),birds=iqInt(4,39),total=dogs+birds,feet=4*dogs+2*birds;
+ return iqNumeric('犬と鳥が合わせて'+total+'匹・羽います。足の本数は合計'+feet+'本。犬は何匹？',dogs,
+   '全て鳥なら足は'+(2*total)+'本。実際との差'+(feet-2*total)+'本を、犬1匹ごとの差2本で割ります。');
+}
+function iqSwap(){
+ const units=iqInt(58,140),from=iqInt(11,39),ratio=iqInt(2,6),diff=iqInt(2,13),moved=iqInt(3,25),end=units-moved;
+ return iqNumeric('AとBの箱があります。AからBへ'+moved+'個移した後、Bに'+from+'個足したら、Bはその時のAの'+ratio+'倍より'+diff+'個多くなりました。最初のAは'+units+'個。最初のBは何個？',
+   end*ratio+diff-from-moved,'移した後のAは'+end+'個。そのときの条件から最後のBは'+(end*ratio+diff)+'個。後で加えた'+from+'個と移した'+moved+'個を引きます。');
+}
 const IQ_MAKERS=[
  [
   ()=>{const a=iqInt(11,900),d=iqInt(3,19);return iqNumeric('同じ数ずつ増えます。次は？ '+iqSequence([a,a+d,a+2*d,a+3*d]),a+4*d,'前の数に '+d+' を足します。')},
@@ -767,16 +834,35 @@ const IQ_MAKERS=[
   ()=>{const a=iqInt(4,19),b=iqInt(2,16),n=iqInt(10,140);return iqNumeric('3袋に札が合計 '+(3*n+a+b)+' 枚。AはBより '+a+' 枚多く、CはBより '+b+' 枚多い。Aは何枚？',n+a,'Bを基準にすると合計から差 '+a+' と '+b+' を引いて3等分。Aは '+n+'＋'+a+'。')},
   ()=>{const [a,b,c,d]=iqNames();return iqText(a+'が入室するなら'+b+'も入室。'+b+'が入室するなら'+c+'も入室します。'+c+'は入室せず、'+d+'は入室しました。入室したのが確実なのは誰？',d,[a,b,c,d],c+' が入室しないので '+b+' は入室せず、従って '+a+' も入室しません。')},
   ()=>{const a=iqInt(11,400),b=iqInt(2,12),c=iqInt(3,11);return iqNumeric('1・4・7番目、2・5・8番目、3・6・9番目を別々に見ると、それぞれ一定の差で増えます。7番目は？ '+iqSequence([a,a*2,a*3,a+b,a*2+c,a*3+b]),a+2*b,'1、4、7番目は '+a+' から '+b+' ずつ増えます。')},
+ ],
+ [
+  iqCoin,
+  ()=>{const a=iqInt(40,90),d=iqInt(3,13),f=iqInt(2,9),b=iqInt(20,50);return iqNumeric('奇数番目は毎回同じ数ずつ減り、偶数番目は毎回同じ数ずつ増えます。7番目と8番目の和は？ '+[a,b,a-d,b+f,a-2*d,b+2*f,'？','？'].join('、'),a-3*d+b+3*f,'奇数番は '+d+' ずつ下がって7番目が '+(a-3*d)+'、偶数番は '+f+' ずつ上がって8番目が '+(b+3*f)+'。最後に両方を足します。')},
+  ()=>{const a=iqInt(4,16),b=iqInt(12,90),c=iqInt(2,9);return iqNumeric('赤は白の'+a+'倍、青は白より'+c+'枚少ない。3色の札が合計'+((a+2)*b-c)+'枚。赤は何枚？',a*b,'青に'+c+'枚戻すと、合計は白の'+(a+2)+'倍。白が'+b+'枚なので赤は'+(a*b)+'枚。')},
+  ()=>iqOrder(5),
+  ()=>{const a=iqInt(5,30),b=iqInt(2,11),c=iqInt(6,24),d=iqInt(2,7);return iqNumeric('棚1段に箱が'+b+'個ずつあります。同じ棚が何段かあり、各箱に札を'+d+'枚ずつ入れ、最後に札を'+c+'枚抜くと合計'+(a*b*d-c)+'枚でした。棚は何段？',a,'抜いた札を戻すと'+(a*b*d)+'枚。1段あたりは '+b+'×'+d+' なので、元の合計をそれで割ります。')},
+  iqSwap,
+  ()=>{const a=iqInt(6,18),b=iqInt(3,19),c=iqInt(2,15),d=iqInt(2,12);return iqNumeric('2種類の増え方が交互に現れます。奇数回目の加算も偶数回目の加算も、それぞれ一定幅で増えます。次は？ '+iqSequence([a,a+b,a+b+c,a+2*b+c+d,a+2*b+2*c+2*d,a+3*b+2*c+4*d]),a+3*b+3*c+6*d,'奇数回は '+[b,b+d,b+2*d].join('、')+'。偶数回は '+[c,c+d,c+2*d].join('、')+'。次は偶数回なので '+(c+2*d)+' 足します。')},
+ ],
+ [
+  ()=>{const a=iqInt(2,12),b=iqInt(2,7),c=iqInt(2,9),x=iqInt(20,70);return iqNumeric('ある数に'+a+'を足して'+b+'倍し、その結果から'+c+'を引くと'+((x+a)*b-c)+'。元の数は？',x,'最後に引いた'+c+'を戻し、'+b+'で割り、最初に足した'+a+'を引きます。')},
+  ()=>{const n=iqInt(8,25),a=iqInt(2,9),b=iqInt(3,9),c=iqInt(2,9);return iqNumeric('AはBより'+a+'個多い。BはCの'+b+'倍。CはDより'+c+'個少ない。4人で計'+((2*b+2)*n+a+c)+'個。Dは何個？',n+c,'Cを基準にすると、合計は C の'+(2*b+2)+'倍＋'+a+'＋'+c+'。よってCは'+n+'個、Dは'+(n+c)+'個。')},
+  ()=>{const a=iqInt(5,30),b=iqInt(5,40),c=iqInt(2,6),d=iqInt(3,9);return iqNumeric('奇数番と偶数番で違う規則を使います。奇数番だけ見ると毎回同じ倍率、偶数番だけ見ると足す数が一定幅で増えます。8番目は？ '+[a,b,a*c,b+d,a*c*c,b+3*d,a*c*c*c,'？'].join('、'),b+6*d,'偶数番目は '+[b,b+d,b+3*d].join('、')+'。加算は '+d+'、'+(2*d)+'、次は'+(3*d)+'。')},
+  ()=>iqOrder(6),
+  ()=>{const a=iqInt(2,12),b=iqInt(3,18),x=iqInt(12,38);return iqNumeric('Aに'+a+'個を足した数は、Bから'+b+'個を引いた数の2倍です。AとBには合わせて'+(3*x-a+b)+'個。最初のAは何個？',2*x-a,'調整後の合計は'+(3*x)+'個で、AとBの比は2対1。調整後のAから足した'+a+'個を引くと'+(2*x-a)+'個です。')},
+  iqSwap,
+  ()=>{const a=iqInt(12,51),d=iqInt(2,8),m=iqInt(2,4);return iqNumeric('前の数を「同じ数だけ増やす」「同じ倍率にする」「その倍率の1つ上の倍率にする」の順で繰り返します。次は？ '+iqSequence([a,a+d,(a+d)*m,(a+d)*m*(m+1),(a+d)*m*(m+1)+d]),((a+d)*m*(m+1)+d)*m,'規則は ＋'+d+' → ×'+m+' → ×'+(m+1)+'。提示された最後は加算の直後なので次は ×'+m+'。')},
  ]
 ];
+const iqNoveltyKey=q=>q.noveltyKey??q.prompt;
 function iqMake(level,seen){
   const items=[],all=IQ_MAKERS[level];
   if(!all)return null;
-  const logic=shuffle([all[3],all[5]]);
+  const logic=level>=3?[all[3]]:shuffle([all[3],all[5]]);
   const draw=make=>{
     for(let attempts=0;attempts<160;attempts++){
       const candidate=make();
-      if(!seen.has(candidate.prompt)&&!items.some(x=>x.prompt===candidate.prompt))return candidate;
+      if(candidate&&!seen.has(candidate.prompt)&&!seen.has(iqNoveltyKey(candidate))&&!items.some(x=>iqNoveltyKey(x)===iqNoveltyKey(candidate)))return candidate;
     }
     return null;
   };
@@ -797,7 +883,7 @@ function iqGo(level){
   const used=new Set([...history,...iqSessionSeen]);
   const questions=iqMake(level,used);
   if(!questions){noveltyAlert();return false}
-  const keys=questions.map(q=>q.prompt);
+  const keys=questions.map(iqNoveltyKey);
   if(!write(IQ_HISTORY,[...used,...keys])){noveltyAlert();return false}
   keys.forEach(k=>iqSessionSeen.add(k));
   iq={level,questions,answers:[],score:0,saved:true};
@@ -843,7 +929,7 @@ function wdTitle(){return nb('曜日当て')+nb('・'+WD_LEVELS[wd.level].name.s
 function wdPlay(){
   const i=wd.answers.length,x=wd.dates[i];
   return playScreen({back:'wd-leave',eyebrow:'任務遂行中'+(wd.retry?'・復習':''),title:wdTitle(),flow:FLOW_PLAIN,step:1,
-   body:'<p class="qcount">問 '+(i+1)+' / 5</p><h2 class="qtext wd-date readable-copy" tabindex="-1" data-wd-focus>'+formatReadable(wdLabel(x))+'</h2><p class="sub">この日は何曜日？</p><div class="wd-answers" role="group" aria-label="曜日を回答">'+WD_NAMES.map((n,k)=>btn(n,'wd-answer',false,'data-value="'+k+'"')).join('')+'</div>',
+   body:'<p class="qcount">問 '+(i+1)+' / 5</p><h2 class="qtext wd-date readable-copy" tabindex="-1" data-wd-focus>'+formatReadable(x.base?wdPrompt(x):wdLabel(x))+'</h2>'+(x.base?'':'<p class="sub">この日は何曜日？</p>')+'<div class="wd-answers" role="group" aria-label="曜日を回答">'+WD_NAMES.map((n,k)=>btn(n,'wd-answer',false,'data-value="'+k+'"')).join('')+'</div>',
    after:wdReference()});
 }
 function wdStamp(){
@@ -856,11 +942,12 @@ function wdResult(){
   const items=wd.dates.map((x,i)=>{
     const c=wdCalc(x),ok=wd.answers[i]===c.answer;
     const reason=c.adjust?'うるう年の1・2月なので −1。':wdLeap(x.y)?'うるう年でも3月以降なので −1 しない。':'平年なので −1 しない。';
-    return kv(wdLabel(x),ok?'正解':'不正解')+'<p class="wd-math readable-copy">'+formatReadable([c.yy,c.q,c.code,x.d,c.century].join(' ＋ ')+(c.adjust?' − 1':'')+' ＝ '+c.total)+'<br>'+formatReadable('÷ 7 の余り '+c.answer+'。'+reason)+'</p>';
+    const shift=x.base?'基準日は'+WD_NAMES[wdCalc(x.base).answer]+'。'+(x.first==null?'':wdWeekShiftLabel(x.first)+'と'+wdShiftLabel(x.second)+'をまとめると、')+wdShiftLabel(x.delta)+'は'+wdLabel(x)+'（'+WD_NAMES[c.answer]+'）。':'';
+    return kv(x.base?wdPrompt(x):wdLabel(x),ok?'正解':'不正解')+'<p class="wd-math readable-copy">'+(shift?formatReadable(shift)+'<br>':'')+formatReadable([c.yy,c.q,c.code,x.d,c.century].join(' ＋ ')+(c.adjust?' − 1':'')+' ＝ '+c.total)+'<br>'+formatReadable('÷ 7 の余り '+c.answer+'。'+reason)+'</p>';
   }).join('');
   const bad=wd.dates.map((x,i)=>({x,c:wdCalc(x),a:wd.answers[i]})).filter(o=>o.a!==o.c.answer);
   return dossier({stamp:outcomeHTML(wd.score,wd.dates.length,wd.retry),title:nb('曜日当て')+nb('・'+lv)+nb('（'+topic+'）'),sub:wd.retry?'':'初見の記録です。',items,
-    trip:bad.length?bad.map(o=>kv(wdLabel(o.x),'「'+WD_NAMES[o.c.answer]+'」ではなく「'+WD_NAMES[o.a]+'」と報告')+aiReviewButton('曜日当て・'+lv,wdLabel(o.x)+'は何曜日？',WD_NAMES[o.a],WD_NAMES[o.c.answer],'月コード '+o.c.code+'、世紀補正 '+o.c.century+'、補正 '+(o.c.adjust?'−1':'なし')+'、7で割った余り '+o.c.answer)).join(''):'<p class="sub">つまずきなし。全問一致。</p>',
+    trip:bad.length?bad.map(o=>kv(o.x.base?wdPrompt(o.x):wdLabel(o.x),'「'+WD_NAMES[o.c.answer]+'」ではなく「'+WD_NAMES[o.a]+'」と報告')+aiReviewButton('曜日当て・'+lv,wdPrompt(o.x),WD_NAMES[o.a],WD_NAMES[o.c.answer],(o.x.base?'対象日は'+wdLabel(o.x)+'。':'')+'月コード '+o.c.code+'、世紀補正 '+o.c.century+'、補正 '+(o.c.adjust?'−1':'なし')+'、7で割った余り '+o.c.answer)).join(''):'<p class="sub">つまずきなし。全問一致。</p>',
     notice:wd.saved?'':'<p class="notice">端末に成績を保存できませんでした。</p>',
     next:btn(goNext?'次のステージへ':'再挑戦（新しい問題）','event-start',true,'data-event="weekday" data-stage="'+t+'"','btn-wide'),
     buttons:btn('難易度選択へ','mission',false,'data-event="weekday"','btn-quiet'),
@@ -1157,18 +1244,18 @@ const EVENTS=[
    const recs=[...store.records].reverse().slice(0,10).map(r=>kv(esc(MODULES[r.kind]?.name??r.kind)+'・'+(memoryStage(r.stageId)?.hard?.name??r.duration+'秒'),dateFmt(r.at)+'　'+r.pct+'点'+(r.retry?'（復習）':''))).join('');
    return (rows?'<div class="card rectable"><table><thead><tr><th>ステージ</th><th>区分</th><th>初見ベスト</th><th>状態</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'')+(exam?'<div class="card"><p class="subcap">配属審査</p>'+exam+'</div>':'')+(free?'<div class="card"><p class="subcap">種目別の直近・自己ベスト</p>'+free+'</div>':'')+(recs?'<div class="card"><p class="subcap">最近の訓練</p>'+recs+'</div>':'');
   }},
- {id:'weekday',file:'02',name:'曜日当て',en:'CALENDAR INTELLIGENCE',lead:'日付から曜日を暗算。月コード、うるう年、年代ミックスの3ステージ。',flow:FLOW_PLAIN,
-  card:{image:'assets/mission-weekday.webp',summary:'生年月日から、生まれた曜日を暗算する',meta:'全3ステージ'},
+ {id:'weekday',file:'02',name:'曜日当て',en:'CALENDAR INTELLIGENCE',lead:'日付から曜日を暗算。月コードから、月や年をまたぐ日付の推理まで。',flow:FLOW_PLAIN,
+  card:{image:'assets/mission-weekday.webp',summary:'生年月日の曜日や、指定日から前後した曜日を暗算する',meta:'全5ステージ'},
   progress(){return{done:WD_LEVELS.filter((_,i)=>wdStats[i]?.cleared===true).length,total:WD_LEVELS.length}},
   next(){const i=WD_LEVELS.findIndex((_,k)=>!wdStats[k]?.cleared&&wdUnlocked(k));return i<0?null:{id:String(i),title:WD_LEVELS[i].name.split('：')[1],detail:WD_LEVELS[i].name.split('：')[0]+'・5問',seen:!!wdStats[i]}},
   after(id){const n=+id+1;return WD_LEVELS[n]?'曜日当て・'+WD_LEVELS[n].name.split('：')[0]:null},
-  stages(){return WD_LEVELS.map((l,i)=>{const r=wdStats[i],un=wdUnlocked(i),cl=!!r?.cleared,[lv,topic]=l.name.split('：');return{id:String(i),num:'0'+(i+1),status:cl?'cleared':!un?'locked':r?'attempted':'ready',fresh:r?.freshClear===true,title:lv,sub:topic,brief:{name:'曜日当て',rows:[['内容','出された日付の曜日を当てる'],['報告','曜日を選択して報告']]}}})},
+  stages(){return WD_LEVELS.map((l,i)=>{const r=wdStats[i],un=wdUnlocked(i),cl=!!r?.cleared,[lv,topic]=l.name.split('：');return{id:String(i),num:'0'+(i+1),status:cl?'cleared':!un?'locked':r?'attempted':'ready',fresh:r?.freshClear===true,title:lv,sub:topic,brief:{name:'曜日当て',rows:[['内容',esc(l.desc)],['報告','曜日を選択して報告']]}}})},
   start(id){return wdGo(+id)},
   recent(){return null},
   panel(){return wdRecordPanel()},
   extra(){return wdReference()}},
  {id:'iq',file:'03',name:'IQチャレンジ',en:'REASONING',lead:'数や条件のルールを読み解く。正式なIQ測定ではありません。',flow:FLOW_PLAIN,
-   card:{image:'assets/mission-iq.webp',summary:'数列・規則・論理の5問に挑む',meta:'全3ステージ'},
+   card:{image:'assets/mission-iq.webp',summary:'数列・規則・論理の5問に挑む',meta:'全5ステージ'},
    progress(){return{done:IQ_LEVELS.filter((_,i)=>iqStats[i]?.cleared===true).length,total:IQ_LEVELS.length}},
    next(){const i=IQ_LEVELS.findIndex((_,k)=>!iqStats[k]?.cleared&&iqUnlocked(k));return i<0?null:{id:String(i),title:IQ_LEVELS[i].name,detail:IQ_LEVELS[i].topic+'・5問',seen:!!iqStats[i]}},
    after(id){const s=IQ_LEVELS[+id+1];return s?'IQチャレンジ・'+s.name:null},
