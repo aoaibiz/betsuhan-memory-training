@@ -119,7 +119,9 @@ try{
     };
     for(const kind of width===390?variants:['layout']){
       await startFromMenu(kind);
-      assert.equal(await action('brief-open').count(),7);
+      assert.equal(await page.locator('.ranked-stages [data-action=brief-open]').count(),5);
+      assert.deepEqual(await page.locator('.ranked-stages [data-action=brief-open]').evaluateAll(items=>items.map(item=>item.dataset.stage.split('-').at(-1))),['10','5','2','expert','master']);
+      assert.equal(await page.locator('.memory-practice [data-action=brief-open]').count(),2);
       assert.equal(await stageButton(kind,'expert').isEnabled(),true);
       assert.equal(await stageButton(kind,'master').isDisabled(),true);
       await startExpert(kind);

@@ -51,7 +51,9 @@ try {
       assert.equal(await page.locator('.genre-card').count(),4);
       assert.equal(await action(page,'brief-open').count(),0);
       await page.locator('.genre-card[data-group="'+id.split('-')[1]+'"]').click();
-      assert.equal(await action(page,'brief-open').count(),7);
+      assert.equal(await page.locator('.ranked-stages [data-action=brief-open]').count(),5);
+      assert.equal(await page.locator('.memory-practice [data-action=brief-open]').count(),2);
+      if(id.endsWith('-20')||id.endsWith('-3'))await page.locator('.memory-practice summary').click();
     } else assert.equal(await action(page,'brief-open').count(),5);
     await bounds(page);
     await page.locator('button[data-action="brief-open"][data-event="'+event+'"][data-stage="'+id+'"]').click();
@@ -151,7 +153,8 @@ try {
     assert.match(await page.locator('[data-stage="memory-instant-20"]').innerText(),/合格/);
     assert.equal(await page.locator('[data-stage="memory-instant-10"]').isEnabled(),true);
     assert.equal(await page.locator('[data-stage="memory-instant-5"]').isDisabled(),true);
-    await stageTreatment(page,['memory-instant-20','memory-instant-10','memory-instant-5']);
+    assert.equal(await page.locator('.ranked-stages .stage.is-next').getAttribute('data-stage'),'memory-instant-10');
+    assert.equal(await page.locator('.memory-practice').getAttribute('open'),null);
     await page.getByRole('button',{name:'ジャンル選択へ'}).click();
     assert.equal(await page.locator('.genre-card').count(),4);
     await page.getByRole('button',{name:'任務一覧へ'}).click();

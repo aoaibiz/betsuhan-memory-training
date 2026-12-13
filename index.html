@@ -425,6 +425,8 @@ h1,h2,h3,.kv>b,.kv>span,.note,.brief dd,td{
 .btn-pri:not(:disabled):active{background:#2f4661;color:#fff}
 .paper{background:#191f29}
 .toast{background:#e7d9bc;color:#1d1b18}
+.memory-practice summary{cursor:pointer;color:var(--brass-lt);padding:12px 0;min-height:44px}
+.memory-practice[open] summary{margin-bottom:10px}
 .mission-head h1,.cat-title{color:var(--sumi)}
 .mission-head .en,.mission-back,.mission-card-foot{color:var(--brass-lt)}
 .mission-card,.genre-card{background:#191f29;color:var(--sumi);border-color:var(--hair)}
@@ -608,12 +610,13 @@ const memoryStage=(id)=>STAGES.find(s=>s.id===id);
 const memoryLevelName=(s,d)=>s?.hard?.name??LEVELS[d];
 function stageAt(id){return STAGES.findIndex(s=>s.id===id)}
 function stageRecord(id){return campaign[id]||{}}
-function memoryTrack(id){const s=STAGES.find(x=>x.id===id);return s?STAGES.filter(x=>x.kind===s.kind):[]}
-function stageUnlocked(id){const track=memoryTrack(id),i=track.findIndex(s=>s.id===id);return i>=0&&(!!stageRecord(id).cleared||i===0||!!stageRecord(track[i-1].id).cleared)}
-function nextStage(id){const track=memoryTrack(id);return track[track.findIndex(s=>s.id===id)+1]}
+const memoryPractice=s=>!!s&&!s.hard&&(s.duration===20||s.duration===3);
+function memoryTrack(id){const s=memoryStage(id);return s?STAGES.filter(x=>x.kind===s.kind&&!memoryPractice(x)):[]}
+function stageUnlocked(id){const s=memoryStage(id);if(!s)return false;if(memoryPractice(s))return true;const track=memoryTrack(id),i=track.indexOf(s);return !!stageRecord(id).cleared||i===0||!!stageRecord(track[i-1]?.id).cleared}
+function nextStage(id){const s=memoryStage(id),track=memoryTrack(id);if(memoryPractice(s))return s.duration===20?track[0]:undefined;return s?track[track.indexOf(s)+1]:undefined}
 function stageNumber(id){return String(stageAt(id)+1).padStart(2,'0')}
 function stageState(id){let r=stageRecord(id);return r.cleared?'cleared':!stageUnlocked(id)?'locked':r.seen?'attempted':'ready'}
-function continueStage(m){return m.stages.find(s=>!stageRecord(s.id).cleared&&stageUnlocked(s.id))}
+function continueStage(m){return m.stages.find(s=>!memoryPractice(s)&&!stageRecord(s.id).cleared&&stageUnlocked(s.id))}
 function stableRound(s){let h=2166136261;for(const c of s.id+'-case-v1')h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;seededRng=()=>{h=(h+0x6D2B79F5)>>>0;let t=h;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296};try{return {id:s.id+'-v1',kind:s.kind,...(s.hard?createHardMemory(s.kind,s.hard):MODULES[s.kind].create())}}finally{seededRng=null}}
 const NOVELTY_KEY='betsuhan-stage-novelty-v1';
 let stageNovelty=read(NOVELTY_KEY,{});
@@ -1227,12 +1230,12 @@ const QT={};const qTotal=k=>{if(!(k in QT)){try{QT[k]=stableRound({id:'q-'+k,kin
 const bestText=(k,pct)=>{const t=qTotal(k);return t?Math.round(pct*t/100)+' / '+t:pct+'点'};
 const EVENTS=[
  {id:'memory',file:'01',name:'視覚記憶',en:'OPERATION / VISUAL INTELLIGENCE',lead:'証拠を観察し、消えた情報を正確に報告せよ。',flow:FLOW_OBSERVE,
-  card:{image:'assets/mission-memory.webp',summary:'証拠品を一度見て、細部を思い出す',meta:'4ジャンル'},
+  card:{image:'assets/mission-memory.webp',summary:'証拠品を一度見て、細部を思い出す',meta:'4ジャンル × 5段階'},
   free:{page:'training',note:''},exam:{page:'exam-menu',note:'配属試験として記録される'},
-  progress(){const s=MISSIONS[0].stages;return{done:s.filter(x=>stageRecord(x.id).cleared).length,total:s.length}},
+  progress(){const s=MISSIONS[0].stages.filter(x=>!memoryPractice(x));return{done:s.filter(x=>stageRecord(x.id).cleared).length,total:s.length}},
   next(){const last=read(LAST_KEY,null),track=last?.id==='memory'?memoryTrack(last.stage):[];const s=track.find(x=>!stageRecord(x.id).cleared&&stageUnlocked(x.id))||continueStage(MISSIONS[0]);return s?{id:s.id,title:MODULES[s.kind].name,detail:memoryLevelName(s,s.duration)+'・観察'+s.duration+'秒'+(s.hard?' × '+s.hard.boards+'盤面':''),seen:!!stageRecord(s.id).seen}:null},
   after(id){const s=nextStage(id);return s?MODULES[s.kind].name+'・'+memoryLevelName(s,s.duration):null},
-  stages(){return KEYS.flatMap(k=>MISSIONS[0].stages.filter(s=>s.kind===k).map(s=>{const r=stageRecord(s.id),st=stageState(s.id),b=(s.hard?MEMORY_HARD_COPY:MOD_BRIEF)[k];return{id:s.id,num:stageNumber(s.id),group:k,groupName:MODULES[k].name,groupEn:MOD_EN[k],status:st,fresh:r.freshClear===true,title:memoryLevelName(s,s.duration),sub:'観察 '+s.duration+'秒'+(s.hard?' × '+s.hard.boards+'盤面':''),brief:{name:MODULES[k].name,rows:[['内容',esc(b[0])],['観察時間',nb(s.duration+'秒')+(s.hard?' × '+s.hard.boards+'盤面':'')+'（終わると盤面は消えます）'],['報告',esc(b[1])]]}}}))},
+  stages(){return KEYS.flatMap(k=>MISSIONS[0].stages.filter(s=>s.kind===k).map(s=>{const r=stageRecord(s.id),st=stageState(s.id),b=(s.hard?MEMORY_HARD_COPY:MOD_BRIEF)[k];return{id:s.id,num:memoryPractice(s)?(s.duration===20?'入':'実'):String(memoryTrack(s.id).indexOf(s)+1).padStart(2,'0'),practice:memoryPractice(s),group:k,groupName:MODULES[k].name,groupEn:MOD_EN[k],status:st,fresh:r.freshClear===true,title:memoryLevelName(s,s.duration),sub:'観察 '+s.duration+'秒'+(s.hard?' × '+s.hard.boards+'盤面':''),brief:{name:MODULES[k].name,rows:[['内容',esc(b[0])],['観察時間',nb(s.duration+'秒')+(s.hard?' × '+s.hard.boards+'盤面':'')+'（終わると盤面は消えます）'],['報告',esc(b[1])]]}}}))},
   start(id){return startStage(id)},
   recent(){const r=store.records[store.records.length-1];return r?{at:r.at,text:(MODULES[r.kind]?.name??r.kind)+'　'+r.score+' / '+r.total+(r.retry?'（復習）':'')}:null},
   panel(){
@@ -1304,10 +1307,11 @@ function stagesPage(){
   const back=track?.id?missionBack('ジャンル選択へ','data-event="'+esc(e.id)+'"'):missionBack('任務一覧へ');
   let body='';
   if(track){
-    const next=track.items.find(s=>s.status==='ready'||s.status==='attempted');
-    body='<p class="mission-kicker">'+(next?'次の挑戦：'+esc(next.title):'全ステージ合格')+'</p><div class="grid stages">'+track.items.map(stageRow(e,next?.id)).join('')+'</div><div class="brief-slot" id="brief-'+esc(e.id)+'"></div>'+(e.extra?'<div class="sec">'+e.extra()+'</div>':'');
+    const ranked=track.items.filter(s=>!s.practice),practice=track.items.filter(s=>s.practice),next=ranked.find(s=>s.status==='ready'||s.status==='attempted');
+    const training=practice.length?'<details class="sec memory-practice"><summary>追加練習（入門・実戦）</summary><div class="grid stages">'+practice.map(stageRow(e)).join('')+'</div></details>':'';
+    body='<p class="mission-kicker">'+(next?'次の挑戦：'+esc(next.title):'全ステージ合格')+'</p><div class="grid stages ranked-stages">'+ranked.map(stageRow(e,next?.id)).join('')+'</div>'+training+'<div class="brief-slot" id="brief-'+esc(e.id)+'"></div>'+(e.extra?'<div class="sec">'+e.extra()+'</div>':'');
   }else{
-    body='<div class="mission-genres">'+groups.map(g=>{const done=g.items.filter(s=>s.status==='cleared').length;const k=MODULES[g.id];return '<button class="genre-card paper" data-action="mission" data-event="'+esc(e.id)+'" data-group="'+esc(g.id)+'"><span class="genre-icon" aria-hidden="true">'+(k?iconImg(k.icon):IC.mission)+'</span><span class="genre-info"><b>'+esc(g.name)+'</b>'+(k?'<small>'+esc(k.desc)+'</small>':'')+'<small class="genre-count">'+done+'/'+g.items.length+' 合格</small></span><span class="mission-arrow" aria-hidden="true">→</span></button>'}).join('')+'</div>';
+    body='<div class="mission-genres">'+groups.map(g=>{const ranked=g.items.filter(s=>!s.practice),done=ranked.filter(s=>s.status==='cleared').length;const k=MODULES[g.id];return '<button class="genre-card paper" data-action="mission" data-event="'+esc(e.id)+'" data-group="'+esc(g.id)+'"><span class="genre-icon" aria-hidden="true">'+(k?iconImg(k.icon):IC.mission)+'</span><span class="genre-info"><b>'+esc(g.name)+'</b>'+(k?'<small>'+esc(k.desc)+'</small>':'')+'<small class="genre-count">'+done+'/'+ranked.length+' 合格</small></span><span class="mission-arrow" aria-hidden="true">→</span></button>'}).join('')+'</div>';
   }
   return '<section class="screen mission-screen" aria-labelledby="h-mis">'+missionHeading('FILE '+esc(e.file),track?.name||e.name,back)+body+'</section>';
 }
