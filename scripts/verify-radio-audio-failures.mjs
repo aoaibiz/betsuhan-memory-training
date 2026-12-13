@@ -62,6 +62,8 @@ try {
     await page.locator('#app[data-page=field-play]').waitFor();
   };
   const settle = () => page.evaluate(async () => { for (let i = 0; i < 50; i++) await Promise.resolve(); });
+  // polled from node in real time (the page clock is paused: only clock.runFor fires the page's timers)
+  const waitReal = async (pred, arg, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await page.evaluate(pred, arg)) return Date.now() - t0; await new Promise(r => setTimeout(r, 25)); } return null; };
   const phase = () => page.evaluate(() => fieldRound.phase);
   const records = () => page.evaluate(k => localStorage.getItem(k), KEY);
   // fresh round: reload, unlock up to `level`, set the mock, start the round (not yet listening)
@@ -71,6 +73,7 @@ try {
     await page.reload(); await page.waitForFunction(() => !!window.BetsuhanMissionContent);
     await page.evaluate(cfg => { radioMock.cfg = {resume: 'ok', ...cfg}; }, cfg);
     await go(level);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500));   // from here the page's timers fire only with clock.runFor
     return {before: await records(), signature: await page.evaluate(() => fieldRound.pack.signature), clips: await page.evaluate(() => window.BetsuhanMissionContent.radioClips(fieldRound.pack.transcript).length)};
   };
   // not scored + the existing retry flow gives a new problem
@@ -138,7 +141,8 @@ try {
     const s = await fresh(0, {});
     await page.route('**/assets/radio-voice/**', r => r.abort());
     await action('field-show').click();
-    await page.getByText('この回は採点しません。').waitFor();
+    assert.ok(await waitReal(() => fieldRound.phase !== 'listen') !== null, '取得の失敗はすぐ不採点(開始待ちの見張りを待たない)');
+    assert.equal(await phase(), 'audio-error');
     await page.unroute('**/assets/radio-voice/**');
     assert.equal(await page.evaluate(() => radioMock.sources.length), 0);
     await notScored('取得の失敗', s, audioError);
@@ -146,7 +150,8 @@ try {
   {
     const s = await fresh(0, {decodeFail: true});
     await action('field-show').click();
-    await page.getByText('この回は採点しません。').waitFor();
+    assert.ok(await waitReal(() => fieldRound.phase !== 'listen') !== null, 'デコードの失敗はすぐ不採点(開始待ちの見張りを待たない)');
+    assert.equal(await phase(), 'audio-error');
     assert.equal(await page.evaluate(() => radioMock.sources.length), 0);
     await notScored('デコードの失敗', s, audioError);
   }
@@ -165,7 +170,7 @@ try {
   {
     const s = await fresh(1, {});
     await action('field-show').click();
-    await page.waitForFunction(n => radioMock.sources.length === n && radioMock.handlers.length === 1, s.clips);
+    assert.ok(await waitReal(n => radioMock.sources.length === n && radioMock.handlers.length === 1, s.clips) !== null);
     assert.equal(await page.locator('.field-audio-status').innerText(), '再生が終わると問題が表示されます。');
     await page.evaluate(() => { Object.defineProperty(document, 'hidden', {configurable: true, value: true}); document.dispatchEvent(new Event('visibilitychange')); Object.defineProperty(document, 'hidden', {configurable: true, value: false}); });
     assert.equal(await phase(), 'interrupted');
@@ -179,7 +184,7 @@ try {
     const s = await fresh(0, cfg);
     if (extra) await page.evaluate(() => { window.fetch = () => { throw new TypeError('sync fetch'); }; });
     await action('field-show').click(); await settle();
-    await page.waitForFunction(() => fieldRound.phase !== 'listen');
+    assert.ok(await waitReal(() => fieldRound.phase !== 'listen') !== null, name + ': すぐ不採点(開始待ちの見張りを待たない)');
     assert.equal(await phase(), 'audio-error', name);
     assert.equal(await page.evaluate(() => radioMock.contexts.every(c => c.closed)), true, name + ': 閉じた');
     await notScored('同期の例外(' + name + ')', s, audioError);
@@ -189,7 +194,7 @@ try {
   for (const [name, cfg] of [['再生が止まる', {}], ['resume の同期の例外', {resume: 'throw'}]]) {
     const s = await fresh(1, cfg);
     await action('field-show').click();
-    await page.waitForFunction(n => radioMock.sources.length === n, s.clips);
+    assert.ok(await waitReal(n => radioMock.sources.length === n, s.clips) !== null);
     const plan = await page.evaluate(() => { const last = radioMock.sources.at(-1); return {endSec: last.when + 1}; });
     const deadline = Math.round(plan.endSec * 1000) + 10000;
     await page.clock.runFor(16000); await settle();
@@ -208,8 +213,9 @@ try {
   {
     await fresh(0, {});
     await action('field-show').click();
-    await page.waitForFunction(() => radioMock.handlers.length === 1);
+    assert.ok(await waitReal(() => radioMock.handlers.length === 1) !== null);
     await page.evaluate(() => radioMock.handlers[0]());
+    assert.ok(await waitReal(() => fieldRound.phase === 'report') !== null);
     await page.locator('.iq-prompt').waitFor();
     for (let i = 0; i < 5; i++) {
       const q = await page.evaluate(() => fieldRound.pack.questions[fieldRound.answers.length]);

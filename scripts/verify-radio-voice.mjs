@@ -138,7 +138,7 @@ try {
   await page.route('**/assets/radio-voice/**', r => r.abort());
   await go(0);
   await action('field-show').click();
-  await page.getByText('この回は採点しません。').waitFor({timeout: 30000});
+  await page.getByText('この回は採点しません。').waitFor({timeout: 10000});   // the failure is immediate, well before the 15 s start limit
   assert.match(await page.locator('main').innerText(), /再生できません/);
   assert.equal(await action('field-answer').count(), 0);
   assert.equal(await page.evaluate(() => localStorage.getItem('betsuhan-field-v1-radio-records')), before);
