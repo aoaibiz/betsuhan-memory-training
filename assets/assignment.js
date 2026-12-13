@@ -37,7 +37,8 @@ function assignmentPrepare(level){
         if(!questions||questions.length!==2||!assignmentPair(questions,previous))continue;
         keys=[boardKey(pack)];
       }else if(id==='weekday'||id==='iq'){
-        const past=id==='iq'?assignmentStrings(read(IQ_HISTORY,[])):[];
+        const calendarHistory=read(WD_NOVELTY_KEY,[]);
+        const past=id==='iq'?assignmentStrings(read(IQ_HISTORY,[])):(Array.isArray(calendarHistory)?calendarHistory.filter(q=>q&&typeof q==='object').map(q=>q.noveltyKey??('weekday:'+wdLabel(q)+'は何曜日？')):[]);
         const draw=id==='weekday'?wdMakeQuestions:iqMake;
         const generated=draw(level,new Set([...recent,...past]),5);
         questions=generated&&assignmentPair(generated,previous);
