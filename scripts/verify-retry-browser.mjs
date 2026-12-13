@@ -34,9 +34,9 @@ try {
   const stageTreatment=async(page,ids)=>{
     const R=await page.locator('main .stage').evaluateAll(nodes=>Object.fromEntries(nodes.map(n=>[n.dataset.stage,{label:n.innerText,disabled:n.disabled,next:n.classList.contains('is-next'),bg:getComputedStyle(n).backgroundColor}])));
     const [passed,next,locked]=ids.map(id=>R[id]);
-    assert.match(passed.label,/✓ 合格/);assert.equal(passed.disabled,false);assert.equal(passed.bg,'rgb(228, 238, 228)');assert.equal(passed.next,false);
-    assert.match(next.label,/(次の挑戦|再挑戦) →/);assert.equal(next.disabled,false);assert.equal(next.bg,'rgb(255, 250, 240)');assert.equal(next.next,true);
-    assert.match(locked.label,/未解放/);assert.equal(locked.disabled,true);assert.equal(locked.bg,'rgb(223, 216, 203)');assert.equal(locked.next,false);
+    assert.match(passed.label,/✓ 合格/);assert.equal(passed.disabled,false);assert.equal(passed.bg,'rgb(30, 48, 46)');assert.equal(passed.next,false);
+    assert.match(next.label,/(次の挑戦|再挑戦) →/);assert.equal(next.disabled,false);assert.equal(next.bg,'rgb(44, 42, 34)');assert.equal(next.next,true);
+    assert.match(locked.label,/未解放/);assert.equal(locked.disabled,true);assert.equal(locked.bg,'rgb(23, 29, 38)');assert.equal(locked.next,false);
     assert.equal(Object.values(R).filter(x=>x.next).length,1);
     await bounds(page);
   };
@@ -51,8 +51,8 @@ try {
       assert.equal(await page.locator('.genre-card').count(),4);
       assert.equal(await action(page,'brief-open').count(),0);
       await page.locator('.genre-card[data-group="'+id.split('-')[1]+'"]').click();
-      assert.equal(await action(page,'brief-open').count(),5);
-    } else assert.equal(await action(page,'brief-open').count(),3);
+      assert.equal(await action(page,'brief-open').count(),7);
+    } else assert.equal(await action(page,'brief-open').count(),5);
     await bounds(page);
     await page.locator('button[data-action="brief-open"][data-event="'+event+'"][data-stage="'+id+'"]').click();
     await page.locator('button[data-action="event-start"][data-event="'+event+'"][data-stage="'+id+'"]').click();
@@ -98,7 +98,7 @@ try {
     return dates;
   };
   const runIQ=async(page,pass,level)=>{
-    if(level!==undefined)assert.match(await page.locator('#h-play').innerText(),new RegExp(['初級','中級','上級'][level]));
+    if(level!==undefined)assert.match(await page.locator('#h-play').innerText(),new RegExp(['初級','中級','上級','特級','最上級'][level]));
     const prompts=[];
     for(let i=0;i<5;i++){
       const prompt=await page.locator('.iq-prompt').innerText();
@@ -195,6 +195,13 @@ try {
     await runIQ(page,true,1);
     await page.getByRole('button',{name:'次のステージへ',exact:true}).click();
     await runIQ(page,true,2);
+    await page.getByRole('button',{name:'次のステージへ',exact:true}).click();
+    const advanced=await runIQ(page,false,3);
+    await page.getByRole('button',{name:'再挑戦（新しい問題）',exact:true}).click();
+    const fresh=await runIQ(page,true,3);
+    assert.equal(new Set([...advanced,...fresh]).size,10);
+    await page.getByRole('button',{name:'次のステージへ',exact:true}).click();
+    await runIQ(page,true,4);
     assert.equal(await page.getByRole('button',{name:'次のステージへ',exact:true}).count(),0);
     assert.deepEqual(errors,[]);
     console.log(width+': mission cards and images, genres, progression, pass/fail and retry after reload (all three missions), layout and JS');
