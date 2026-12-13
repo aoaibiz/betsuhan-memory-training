@@ -4,7 +4,8 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 
-const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium,webkit}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE||'playwright');
+const engine=process.env.BROWSER==='webkit'?webkit:chromium;
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  if(path!=='/'&&!/^\/assets\/(?:radio-voice\/)?[a-z0-9_.-]+$/i.test(path)){res.writeHead(404).end();return}
@@ -17,7 +18,7 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const base=process.env.TEST_URL||'http://127.0.0.1:'+server.address().port;
 let browser;
 try{
- browser=await chromium.launch({headless:true,...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{})});
+ browser=await engine.launch({headless:true,...(engine===chromium&&process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{})});
  const widths=process.env.WIDTHS?process.env.WIDTHS.split(',').map(Number):[320,390,430,1280];
  for(const width of widths){
   const page=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});
