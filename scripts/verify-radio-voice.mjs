@@ -31,7 +31,7 @@ for (const [text, [file, sec]] of Object.entries(RADIO_VOICE.parts)) {
 let rounds = 0, linesSeen = 0;
 const used = new Set();
 for (let i = 0; i < 30000; i++) {
-  const level = 1 + (i % 3);
+  const level = 1 + (i % 5);
   const pack = generateRadio(level);
   const clips = radioClips(pack.transcript);
   assert.ok(clips, '部品で組めない文: ' + pack.transcript);
@@ -84,7 +84,8 @@ try {
   });
   const action = (a, s = '') => page.locator('button[data-action="' + a + '"]' + s);
   const go = async (n) => {
-    await page.locator('nav button[data-action=mission]:visible').first().click();
+    if(await page.locator('#app').getAttribute('data-page')!=='home')await page.locator('nav button[data-action=home]:visible').first().click();
+    await page.locator('.command-entry[data-action=mission]').click();
     await page.locator('.mission-card[data-event="radio"]').click();
     await action('brief-open', '[data-stage="' + n + '"]').click();
     await action('event-start', '[data-stage="' + n + '"]').click();
@@ -92,7 +93,9 @@ try {
   };
   await page.goto(base);
   await page.waitForFunction(() => !!window.BetsuhanMissionContent);
-  for (const level of [0, 1, 2]) {
+  const levels = (process.env.RADIO_TEST_LEVELS || "1,2,3").split(",").map(v => Number(v) - 1);
+  assert.ok(levels.length && levels.every(i => Number.isInteger(i) && i >= 0 && i < 5));
+  for (const level of levels) {
     // 前の難易度を合格にして解放する(成績の形は index.html と同じ)
     await page.evaluate(level => { const k = 'betsuhan-field-v1-radio-records', d = JSON.parse(localStorage.getItem(k) || '{}'); for (let i = 0; i < level; i++) d[i] = {best: 5, last: 5, cleared: true, at: Date.now()}; localStorage.setItem(k, JSON.stringify(d)); }, level);
     await page.reload(); await page.waitForFunction(() => !!window.BetsuhanMissionContent);
@@ -110,7 +113,7 @@ try {
     assert.equal(probe.speak, 0, '端末の読み上げを使わない');
     assert.equal(probe.starts.length, clips.length, '部品の数だけ鳴らす');
     assert.equal(probe.ended.length, clips.length, '全部の部品が鳴り終わってから問題');
-    const gapOf = c => ({comma: .14, sentence: .45, line: .8, end: 0}[c.after] * [1.3, 1.15, 1][level]);
+    const gapOf = c => ({comma: .14, sentence: .45, line: .8, end: 0}[c.after] * [1.3, 1.15, 1, 1, 1][level]);
     let expectedEnd = probe.starts[0].when;
     probe.starts.forEach((s, i) => {
       assert.ok(Math.abs(s.when - expectedEnd) < 0.002, '順番と間: ' + i);

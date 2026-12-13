@@ -55,7 +55,8 @@ try {
   });
   const action = (a, s = '') => page.locator('button[data-action="' + a + '"]' + s);
   const go = async (n) => {
-    await page.locator('nav button[data-action=mission]:visible').first().click();
+    if(await page.locator('#app').getAttribute('data-page')!=='home')await page.locator('nav button[data-action=home]:visible').first().click();
+    await page.locator('.command-entry[data-action=mission]').click();
     await page.locator('.mission-card[data-event="radio"]').click();
     await action('brief-open', '[data-stage="' + n + '"]').click();
     await action('event-start', '[data-stage="' + n + '"]').click();

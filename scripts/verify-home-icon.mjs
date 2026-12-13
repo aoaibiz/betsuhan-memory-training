@@ -75,7 +75,8 @@ try{
     const manifest=await session.send('Page.getAppManifest');
     assert.ok(manifest.url.endsWith('/manifest.webmanifest'));
     assert.ok(!manifest.errors?.length,JSON.stringify(manifest.errors||[]));
-    await page.locator('nav button[data-action="mission"]:visible').first().click();
+    if(await page.locator('#app').getAttribute('data-page')!=='home')await page.locator('nav button[data-action=home]:visible').first().click();
+    await page.locator('.command-entry[data-action=mission]').click();
     assert.deepEqual(await page.locator('.mission-card').evaluateAll(nodes=>nodes.map(n=>n.dataset.event)),['memory','weekday','iq','reception','radio','mental']);
     assert.deepEqual(errors,[]);
     console.log(width+': valid browser manifest, Apple 180 + Pixel 192/512/maskable 512, subpath, opaque art and 40% mask safe area, app navigation');
