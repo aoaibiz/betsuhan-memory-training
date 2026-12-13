@@ -481,8 +481,8 @@ const grade=(q,v)=>{if(q.type==='multi'){const a=Array.isArray(v)?[...v].sort():
 const MODULES={
  instant:{name:'証拠品の瞬間記憶',short:'瞬間記憶',icon:'key',desc:'証拠品の種類・色・数字・時刻を記憶',rule:'机に並ぶ証拠品の細部まで観察せよ。提示が終わると報告書が開く。何が問われるかはその時まで分からない。',create(){const color=pick(COLORS),code=pin(),clock=time(),extra=pick(['phone','envelope','photo','notebook']),missing=['phone','envelope','photo','notebook'].filter(x=>x!==extra);const board=shuffle([item('key',{color}),item('note',{digits:code}),item('watch',{digits:clock}),item(extra),...shuffle(missing).slice(0,2).map(x=>item(x))]);const absent=missing.find(x=>!board.some(o=>o.id===x));return{boards:[board],questions:[choice('色','鍵についていたタグの色は？',N[color],COLORS.map(c=>N[c]),true),digits('数字','付箋に書かれていた4桁の数字は？',code,'pin'),digits('時刻','腕時計に表示されていた時刻は？',clock,'time'),choice('証拠品','机に置かれていなかった証拠品は？',N[absent],shuffle(['phone','envelope','photo','notebook'].map(x=>N[x])))]}}},
  layout:{name:'配置の記憶',short:'配置記憶',icon:'envelope',desc:'6マスに置かれた物の位置を記憶',rule:'6つのマスと証拠品の位置関係を記憶せよ。盤面を閉じた後、それぞれの物が置かれていた場所を報告する。',create(){const board=shuffle(ITEMS).slice(0,6).map(x=>item(x));return{boards:[board],questions:shuffle(board.map((o,i)=>place(o.id,i)))}}},
- cipher:{name:'暗号メモ',short:'暗号メモ',icon:'note',desc:'暗証番号・時刻を直接入力して報告',rule:'付箋、時計、色付きの札に残された数字を記憶せよ。報告は選択式ではなく直接入力となる。',create(){const a=pin(),b=pin(),c=time(),d=pin();const board=shuffle([item('note',{digits:a}),item('watch',{digits:c}),item('red',{digits:b}),item('blue',{digits:d}),item('phone'),item('envelope')]);return{boards:[board],questions:[digits('付箋の数字','黄色い付箋の4桁の数字は？',a,'pin'),digits('赤札の数字','赤い札の4桁の数字は？',b,'pin'),digits('青札の数字','青い札の4桁の数字は？',d,'pin'),digits('時刻','腕時計の時刻は？',c,'time')]}}},
- change:{name:'変化検知',short:'変化検知',icon:'photo',desc:'2つの盤面で入れ替わった物を特定',rule:'最初の机を記憶し、遮断後に二度目の机を観察せよ。2つの証拠品だけが位置を交換している。どの物が動き、どこに移ったかを報告する。',create(){const a=shuffle(ITEMS).slice(0,6).map(x=>item(x));const [i,j]=shuffle([0,1,2,3,4,5]).slice(0,2);const b=a.map(o=>({...o}));[b[i],b[j]]=[b[j],b[i]];const names=[label(a[i]),label(a[j])];return{boards:[a,b],questions:[{type:'multi',label:'変化した証拠品',text:'入れ替わった証拠品を2つ選べ。',answer:names,options:shuffle(a.map(label)),count:2},choice('移動先・'+names[0],`${names[0]}は2回目の机のどこにあった？`,POS[j],POS),choice('移動先・'+names[1],`${names[1]}は2回目の机のどこにあった？`,POS[i],POS)]}}}
+ cipher:{name:'暗号メモ',short:'暗号メモ',icon:'note',desc:'数字・時刻と、それが付いた持ち物を記憶',rule:'付箋、時計、色付きの札に残された数字を、どの物に付いていたかと合わせて記憶せよ。',create(){const a=pin(),b=pin(),c=time(),d=pin();const board=shuffle([item('note',{digits:a}),item('watch',{digits:c}),item('red',{digits:b}),item('blue',{digits:d}),item('phone'),item('envelope')]);return{boards:[board],questions:[digits('付箋の数字','黄色い付箋の4桁の数字は？',a,'pin'),digits('赤札の数字','赤い札の4桁の数字は？',b,'pin'),digits('青札の数字','青い札の4桁の数字は？',d,'pin'),digits('時刻','腕時計の時刻は？',c,'time')]}}},
+ change:{name:'変化検知',short:'変化検知',icon:'photo',desc:'複数の盤面から動いた物・残った物を特定',rule:'各盤面の証拠品を覚えよ。位置が変わるほか、新しい物が現れたり、消えたりする。',create(){const a=shuffle(ITEMS).slice(0,6).map(x=>item(x));const [i,j]=shuffle([0,1,2,3,4,5]).slice(0,2);const b=a.map(o=>({...o}));[b[i],b[j]]=[b[j],b[i]];const names=[label(a[i]),label(a[j])];return{boards:[a,b],questions:[{type:'multi',label:'変化した証拠品',text:'入れ替わった証拠品を2つ選べ。',answer:names,options:shuffle(a.map(label)),count:2},choice('移動先・'+names[0],`${names[0]}は2回目の机のどこにあった？`,POS[j],POS),choice('移動先・'+names[1],`${names[1]}は2回目の机のどこにあった？`,POS[i],POS)]}}}
 };
 /* Higher visual-memory stages add evidence to distinguish, not a shorter clock.
    Existing free-training and exam rounds still use their original generators. */
@@ -491,10 +491,10 @@ const MEMORY_HARD_LEVELS=[
  {id:'master',name:'最上級',duration:3,boards:3,questions:6},
 ];
 const MEMORY_HARD_COPY={
- instant:['盤面ごとに鍵の色・付箋の番号・時計を覚える','番号を入力し、盤面ごとの色や時刻を報告'],
- layout:['物が何枚目の盤面のどこにあったかを覚える','指定された盤面での位置を報告'],
- cipher:['各盤面の色札・付箋・時計の数字を、出た盤面と結びつける','盤面を読み違えず、該当する数字を入力'],
- change:['盤面をまたいだ位置の変化を追い、途中と最後を区別する','動いた物と、指定された盤面での位置を報告'],
+ instant:['盤面ごとに鍵の色・付箋の番号・時計を覚える','色・時刻・置かれた物を、盤面と結びつけて報告'],
+ layout:['物が何枚目の盤面のどこにあったかを覚える','物同士の位置関係や、盤面間の移動方向を報告'],
+ cipher:['各盤面の色札・付箋・時計の数字を、出た盤面と結びつける','数字を入力したり、数字から持ち物や盤面を特定したりする'],
+ change:['盤面をまたいだ位置や品物の変化を追い、途中と最後を区別する','動いた物・残った物・消えた物などを報告'],
 };
 function createHardMemory(kind,hard){
   const boards=[],questions=[];
@@ -583,6 +583,134 @@ function createHardMemory(kind,hard){
   }
   return {boards,questions:shuffle(questions)};
 }
+// Build assessments from the evidence, not from one prompt whose names change.
+// Each family denotes a different operation on the observed evidence.
+function diverseMemory(kind,hard){
+  const raw=hard?createHardMemory(kind,hard):MODULES[kind].create();
+  const {boards}=raw;
+  if(kind==='change'&&rng(2)===0){
+    const missing=ITEMS.find(id=>!boards[0].some(o=>o.id===id));
+    const p=rng(6);
+    boards[1]=boards[1].map((o,i)=>i===p?item(missing):o);
+    if(boards[2]){
+      const last=boards[2].findIndex(o=>o.id===raw.boards[0].find(o=>!boards[1].some(b=>b.id===o.id))?.id);
+      if(last>=0)boards[2]=boards[2].map((o,i)=>i===last?item(missing):o);
+    }
+  }
+  const pool=[];
+  const add=(family,q)=>pool.push({...q,family});
+  const pickOne=(family,tag,text,answer,options)=>add(family,choice(tag,text,answer,shuffle([...new Set([answer,...options])]).slice(0,options.length+1)));
+  const chooseSome=(family,tag,text,answer,options)=>add(family,{type:'multi',label:tag,text,answer,options:shuffle([...new Set([...answer,...options])]),count:answer.length});
+  const display=o=>({red:'赤札',blue:'青札',green:'緑札',ivory:'白札'}[o.id]??N[o.id]);
+  const places=POS;
+  const allNames=ITEMS.map(id=>N[id]);
+  const multiBoard=boards.length>1;
+  boards.forEach((b,i)=>{
+    const pfx=multiBoard?'盤面'+(i+1)+'で、':'';
+    const names=b.map(display),positions=shuffle([0,1,2,3,4,5]),a=positions[0];
+    pickOne('place-by-item','物から位置',pfx+names[a]+'があった場所は？',places[a],places);
+    pickOne('item-by-place','位置から物',pfx+places[a]+'にあった物は？',names[a],names);
+    const anchor=pick([0,2,4]),other=anchor+1;
+    pickOne('relative-position','隣の証拠',pfx+names[anchor]+'のすぐ右にあった物は？',names[other],names);
+    const row=rng(3);
+    chooseSome('pair-in-row','同じ段の証拠',pfx+['一番上','真ん中','一番下'][row]+'の段にあった物を2つ選べ。',names.slice(2*row,2*row+2),names);
+    const col=rng(2),[top,middle,bottom]=[names[col],names[col+2],names[col+4]];
+    const seq=(...xs)=>xs.join(' → ');
+    pickOne('reconstruct-column','並びを復元',pfx+(col===0?'左':'右')+'側の列を上から順に並べたのは？',
+      seq(top,middle,bottom),[seq(middle,top,bottom),seq(top,bottom,middle),seq(bottom,middle,top)]);
+    const phrase=(p,q)=>names[p]+'は'+POS[p]+'、'+names[q]+'は'+POS[q];
+    const first=positions[1],second=positions[2],third=positions[3],fourth=positions[4];
+    const wrongPlace=(p,np,q,nq)=>names[p]+'は'+POS[np]+'、'+names[q]+'は'+POS[nq];
+    pickOne('verify-layout','報告を照合',pfx+'置き場所が2つとも正しい報告は？',phrase(first,second),[
+      wrongPlace(first,first,second,third),wrongPlace(first,third,second,second),wrongPlace(first,third,second,fourth),
+    ]);
+    const absent=allNames.filter(n=>!names.includes(n));
+    if(absent.length){
+      const ans=pick(absent);
+      pickOne('recognize-absence','証拠の有無',pfx+'置かれていなかった物は？',ans,shuffle(names).slice(0,3));
+    }
+    const key=b.find(o=>o.id==='key'&&o.color);
+    if(key)add('color-recall',choice('鍵の色',pfx+'鍵に付いていた札の色は？',N[key.color],shuffle(COLORS.map(c=>N[c])),true));
+    const coded=b.filter(o=>o.digits);
+    if(coded.length){
+      const o=pick(coded),isTime=o.id==='watch',fmt=isTime?'time':'pin';
+      const what=isTime?'時計に表示されていた時刻は？':display(o)+'に書かれていた4桁の数字は？';
+      add('direct-digit-recall',digits('数字を思い出す',pfx+what,o.digits,fmt));
+      const examples=[];
+      for(const delta of shuffle([1,3,10,19,91,100,157])){
+        if(examples.length===3)break;
+        if(isTime){
+          const [h,m]=o.digits.split(':').map(Number),t=(h*60+m+delta)%1440;
+          examples.push(pad(Math.floor(t/60))+':'+pad(t%60));
+        }else examples.push(String((Number(o.digits)+delta)%10000).padStart(4,'0'));
+      }
+      pickOne('recognize-exact-digits','本物の数字',pfx+what+'候補から選べ。',o.digits,examples);
+      if(coded.length>1&&coded.filter(k=>k.digits===o.digits).length===1){
+        pickOne('item-by-code','数字から持ち物',pfx+o.digits+'が表示されていた物は？',display(o),names);
+      }
+    }
+  });
+  if(multiBoard){
+    const [from,to]=pick(boards.slice(1).map((_,i)=>[i,i+1]));
+    const a=boards[from],b=boards[to],prefix='盤面'+(from+1)+'から盤面'+(to+1)+'で、';
+    const fromNames=a.map(display),toNames=b.map(display);
+    const still=a.filter((o,p)=>b[p].id===o.id).map(display);
+    const moved=a.filter((o,p)=>b[p].id!==o.id&&b.some(x=>x.id===o.id)).map(display);
+    const arrived=toNames.filter(n=>!fromNames.includes(n)),gone=fromNames.filter(n=>!toNames.includes(n));
+    if(still.length)pickOne('compare-stable','変わらなかった物',prefix+'同じ場所に残った物はどれ？',pick(still),moved.length?moved:shuffle(allNames.filter(n=>!still.includes(n))).slice(0,3));
+    if(moved.length&&moved.length<6){
+      const decoys=still.length?still:gone;
+      if(decoys.length)chooseSome('compare-moved','場所が変わった物',prefix+'別の場所に移った物をすべて選べ（消えた物は除く）。',moved,[...moved,...decoys]);
+    }
+    if(arrived.length===1)pickOne('new-item','増えた証拠',prefix+'新しく現れた物は？',arrived[0],fromNames);
+    if(gone.length===1)pickOne('missing-item','消えた証拠',prefix+'姿を消した物は？',gone[0],toNames);
+    const slots=a.map((o,p)=>b[p].id!==o.id?p:-1).filter(p=>p>=0);
+    if(slots.length&&slots.length<6)chooseSome('compare-changed-places','変わったマス',prefix+'別の物に変わった場所をすべて選べ。',slots.map(p=>POS[p]),POS);
+    const movedMap=a.map((o,p)=>({name:display(o),p,q:b.findIndex(x=>x.id===o.id)})).filter(o=>o.q>=0&&o.p!==o.q);
+    if(movedMap.length){
+      const o=pick(movedMap);
+      const row1=Math.floor(o.p/2),row2=Math.floor(o.q/2);
+      if(rng(2)===0)pickOne('compare-direction','上下の移動',prefix+o.name+'はどの段に移った？',
+        row1===row2?'同じ段':row1<row2?'下の段':'上の段',['上の段','同じ段','下の段']);
+      else pickOne('compare-direction','左右の移動',prefix+o.name+'は左右どちら側に移った？',
+        o.p%2===o.q%2?'同じ側':o.q%2===0?'左側':'右側',['左側','同じ側','右側']);
+      const staySide=movedMap.filter(o=>o.p%2===o.q%2),swapSide=movedMap.filter(o=>o.p%2!==o.q%2);
+      if(staySide.length&&swapSide.length)pickOne('compare-same-side','同じ側で移動',prefix+'場所は変わったが左右同じ側に残った物は？',pick(staySide).name,swapSide.map(o=>o.name));
+      const sameRow=movedMap.filter(o=>Math.floor(o.p/2)===Math.floor(o.q/2)),otherRow=movedMap.filter(o=>Math.floor(o.p/2)!==Math.floor(o.q/2));
+      if(sameRow.length&&otherRow.length)pickOne('compare-same-row','同じ段で移動',prefix+'場所は変わったが同じ段に残った物は？',pick(sameRow).name,otherRow.map(o=>o.name));
+      const pairs=a.flatMap((x,p)=>a.slice(p+1).map((y,j)=>[display(x),display(y),p,p+1+j]))
+        .map(([x,y,p,q])=>[x,y,p,q,toNames.indexOf(x),toNames.indexOf(y)])
+        .filter(([, ,p,q,x,y])=>x>=0&&y>=0&&Math.floor(p/2)!==Math.floor(q/2));
+      if(pairs.length){
+        const [x,y,,,pa,pb]=pick(pairs),rowA=Math.floor(pa/2),rowB=Math.floor(pb/2);
+        pickOne('compare-pair-order','2つの物の上下関係',prefix+x+'と'+y+'の上下関係はどうなった？',
+          rowA===rowB?'同じ段になった':rowA<rowB?'上下の順番は同じ':'上下が逆になった',['同じ段になった','上下の順番は同じ','上下が逆になった']);
+      }
+    }
+    const sourceColor=a.find(o=>o.id==='key'&&o.color);
+    if(sourceColor&&boards.filter(x=>x.some(o=>o.id==='key'&&o.color===sourceColor.color)).length===1)
+      pickOne('source-by-color','色から盤面','「'+N[sourceColor.color]+'」の札が付いた鍵があったのは何枚目？','盤面'+(from+1),boards.map((_,i)=>'盤面'+(i+1)));
+    const sourceCode=a.find(o=>o.id==='note'&&o.digits);
+    if(sourceCode&&boards.filter(x=>x.some(o=>o.id==='note'&&o.digits===sourceCode.digits)).length===1)
+      pickOne('source-by-code','番号から盤面','付箋の数字が'+sourceCode.digits+'だったのは何枚目？','盤面'+(from+1),boards.map((_,i)=>'盤面'+(i+1)));
+  }
+  return {boards,pool,count:raw.questions.length};
+}
+function pickMemoryFamilies(pool,count,kind){
+  const primary={
+    instant:['color-recall','recognize-absence','direct-digit-recall','recognize-exact-digits','item-by-code','source-by-color','source-by-code'],
+    layout:['place-by-item','item-by-place','relative-position','pair-in-row','reconstruct-column','verify-layout','compare-moved','compare-stable','compare-changed-places','compare-direction','compare-pair-order','compare-same-side','compare-same-row'],
+    cipher:['direct-digit-recall','recognize-exact-digits','item-by-code','source-by-code'],
+    change:['compare-stable','compare-moved','compare-changed-places','new-item','missing-item','compare-direction','compare-pair-order','compare-same-side','compare-same-row'],
+  }[kind];
+  const by=new Map();
+  for(const q of pool)by.set(q.family,[...by.get(q.family)??[],q]);
+  const priorities=shuffle(primary.filter(f=>by.has(f)));
+  const secondary=shuffle([...by.keys()].filter(f=>!primary.includes(f)));
+  const reserve=(kind==='layout'||kind==='change')?2:1;
+  const families=shuffle([...priorities.slice(0,reserve),...shuffle([...priorities.slice(reserve),...secondary]).slice(0,count-reserve)]);
+  return families.slice(0,count).map(f=>pick(by.get(f)));
+}
 const DURATIONS=[20,10,5,3,2], LEVELS={20:'入門',10:'初級',5:'中級',3:'実戦',2:'上級'};
 const KEYS=Object.keys(MODULES), STORE='betsuhan-v1-scores', PREF='betsuhan-v1-prefs';
 let storageOK=true;function read(k,f){try{const v=localStorage.getItem(k);return v?JSON.parse(v):f}catch(e){storageOK=false;return f}}function write(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){storageOK=false;return false}}
@@ -626,7 +754,7 @@ if(!stageNovelty||typeof stageNovelty!=='object'||Array.isArray(stageNovelty))st
 function boardKey(round){return JSON.stringify(round.boards.map(board=>board.map(({id,color,digits})=>[id,color??null,digits??null])));}
 function answerKey(round){return JSON.stringify(round.questions.map(q=>JSON.stringify([q.text,Array.isArray(q.answer)?[...q.answer].sort():q.answer])).sort());}
 const MEMORY_NOVELTY_LIMIT=128;
-function drawMemory(kind,previous=[],hard=null){
+function drawMemory(kind,previous=[],hard=null,options={}){
   if(!Object.hasOwn(MODULES,kind))return null;
   const disk=read(NOVELTY_KEY,{}),stored=disk&&typeof disk==='object'&&!Array.isArray(disk)?disk:{};
   const historyKey=hard?kind+':'+hard.id:kind;
@@ -635,17 +763,35 @@ function drawMemory(kind,previous=[],hard=null){
   const history=[...new Map([...local,...shared].filter(x=>typeof x?.b==='string'&&typeof x?.a==='string').map(x=>[JSON.stringify([x.b,x.a]),x])).values()].slice(0,MEMORY_NOVELTY_LIMIT);
   const excluded=[...history,...previous.filter(r=>r?.kind===kind).map(r=>({b:boardKey(r),a:answerKey(r)}))];
   const boards=new Set(excluded.map(x=>x.b)),answers=new Set(excluded.map(x=>x.a));
+  const route=options.route??null;
+  const familyKey=kind+':'+route;
+  const familyHistory={...stageNovelty.__families,...stored.__families};
+  const lastFamily=familyHistory[familyKey]??history.find(x=>x.f&&x.route===route)?.f;
   for(let i=0;i<64;i++){
-    const data=hard?createHardMemory(kind,hard):MODULES[kind].create(),b=boardKey(data),a=answerKey(data);
-    if(boards.has(b)||answers.has(a))continue;
+    const raw=options.diverse?diverseMemory(kind,hard):null;
+    const data=raw?{boards:raw.boards,questions:pickMemoryFamilies(raw.pool,options.questionCount??raw.count,kind)}:(hard?createHardMemory(kind,hard):MODULES[kind].create());
+    const b=boardKey(data),a=answerKey(data),f=data.questions.map(q=>q.family??'').sort().join(',');
+    if(boards.has(b)||answers.has(a)||(raw&&(f===options.excludeFamilyCombo||f===lastFamily||data.questions.length!==(options.questionCount??raw.count))))continue;
     // Reserve before display, even if the run is abandoned or the page is reloaded.
-    stageNovelty={...stored,...stageNovelty,[historyKey]:[{b,a},...history].slice(0,MEMORY_NOVELTY_LIMIT)};
+    if(raw)familyHistory[familyKey]=f;
+    stageNovelty={...stored,...stageNovelty,__families:familyHistory,[historyKey]:[{b,a,f,route},...history].slice(0,MEMORY_NOVELTY_LIMIT)};
     if(!write(NOVELTY_KEY,stageNovelty)&&hard)return null;
     return {id:uid(),kind,...data};
   }
   return null;
 }
-function drawStage(s,previous){return drawMemory(s.kind,[stableRound(s),previous],s.hard)}
+function drawStage(s,previous){return drawMemory(s.kind,[stableRound(s),previous],s.hard,{diverse:!memoryPractice(s),route:s.id})}
+function drawAssignmentMemory(level,previous=[],excludeFamilyCombo){
+  if(!Number.isInteger(level)||level<0||level>4)return null;
+  const duration=[10,5,2,3,3][level],hard=MEMORY_HARD_LEVELS[level-3]??null;
+  const order=shuffle(KEYS),last=previous.at(-1)?.kind;
+  if(last&&order[0]===last)order.push(order.shift());
+  for(const kind of order){
+    const r=drawMemory(kind,previous,hard,{diverse:true,questionCount:2,excludeFamilyCombo,route:'assignment:'+level});
+    if(r)return {...r,duration};
+  }
+  return null;
+}
 function noveltyAlert(){if(!document.getElementById('novelty-alert'))document.querySelector('main')?.insertAdjacentHTML('afterbegin','<p class="notice" id="novelty-alert" role="alert">新しい問題を用意できませんでした。既出の問題では採点しません。もう一度お試しください。</p>')}
 function startStage(id){
   const s=STAGES.find(x=>x.id===id);if(!s||!stageUnlocked(id))return false;
@@ -1400,7 +1546,7 @@ const LAST_KEY='betsuhan-command-last-v1';
 const FLOW_OBSERVE=['ファイル','観察','封印','報告','審査印'], FLOW_PLAIN=['ファイル','報告','審査印'];
 const STATUS_LABEL=s=>({cleared:'✓ 合格',locked:'未解放',attempted:'再挑戦',ready:'挑戦可'}[s]||'');
 const MOD_EN={instant:'INSTANT',layout:'LAYOUT',cipher:'CIPHER',change:'CHANGE'};
-const MOD_BRIEF={instant:['証拠品の種類・色・数字・時刻を記憶する','選択式と直接入力で報告'],layout:['6マスに置かれた物の位置を記憶する','位置を選択して報告'],cipher:['暗証番号・時刻を直接入力して報告する','直接入力で報告'],change:['2つの盤面で入れ替わった物を特定する','選択式で報告']};
+const MOD_BRIEF={instant:['証拠品の種類・色・数字・時刻を記憶する','選択式と直接入力で報告'],layout:['6マスに置かれた物の位置を記憶する','位置を選択して報告'],cipher:['暗証番号・時刻と、数字が付いた物を記憶する','選択式と直接入力で報告'],change:['盤面を比べ、動いた物・残った物・入れ替わった物を特定する','選択式で報告']};
 const QT={};const qTotal=k=>{if(!(k in QT)){try{QT[k]=stableRound({id:'q-'+k,kind:k}).questions.length}catch(e){QT[k]=0}}return QT[k]};
 const bestText=(k,pct)=>{const t=qTotal(k);return t?Math.round(pct*t/100)+' / '+t:pct+'点'};
 const EVENTS=[
