@@ -66,7 +66,7 @@ try{
           assert.equal(await stages.nth(4).isDisabled(),true);
           await stages.nth(3).click();
           await page.locator('button[data-action=event-start][data-event="'+event+'"][data-stage="3"]').click();
-          console.log({event,width,engine,state:await page.evaluate(()=>state.page),errors});
+          assert.equal(await page.evaluate(()=>state.page),event+'-play',errors.join('；'));
 
           const failed=await run(page,event,3,{pass:false});
           await page.getByRole('button',{name:'再挑戦（新しい問題）',exact:true}).click();
