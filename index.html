@@ -957,16 +957,18 @@ function wdMakeQuestions(level,seen=new Set(),count=5,previousFamilies=[]){
     const other=selected.findIndex(f=>!prev.has(f));if(other>=count)[selected[count-1],selected[other]]=[selected[other],selected[count-1]];
   }
   const out=[],fresh=new Set();
-  for(const family of selected.slice(0,count)){
+  for(const family of selected){
+    if(out.length===count-1&&prev.size===count&&out.every(q=>prev.has(q.family))&&prev.has(family))continue;
     let accepted;
     for(let i=0;i<180;i++){
       const q=wdDiverse(level,family);
       if(q&&q.y>=1900&&q.y<=2099&&q.options.length>=4&&q.options.includes(q.answer)&&!seen.has(q.noveltyKey)&&!seen.has(q.prompt)&&!fresh.has(wdLabel(q))){accepted=q;break}
     }
-    if(!accepted)return null;
+    if(!accepted)continue;
     fresh.add(wdLabel(accepted));out.push(accepted);
+    if(out.length===count)return out;
   }
-  return out;
+  return null;
 }
 const wdUnlocked=i=>!!WD_LEVELS[i]&&(i===0||wdStats[i]?.cleared===true||wdStats[i-1]?.cleared===true);
 function wdGo(i){
@@ -1177,16 +1179,18 @@ function iqMake(level,seen=new Set(),count=IQ_N,previousFamilies=[]){
     const other=picks.findIndex(f=>!previous.has(f));if(other>=count)[picks[count-1],picks[other]]=[picks[other],picks[count-1]];
   }
   const items=[],used=new Set();
-  for(const family of picks.slice(0,count)){
+  for(const family of picks){
+    if(items.length===count-1&&previous.size===count&&items.every(q=>previous.has(q.family))&&previous.has(family))continue;
     let accepted;
     for(let i=0;i<160;i++){
       const options=familyMap[family],candidate=options[rng(options.length)]();
       if(candidate&&!used.has(iqNoveltyKey(candidate))&&!seen.has(candidate.prompt)&&!seen.has(iqNoveltyKey(candidate))){accepted={...candidate,family,noveltyKey:iqNoveltyKey(candidate)};break}
     }
-    if(!accepted)return null;
+    if(!accepted)continue;
     used.add(iqNoveltyKey(accepted));items.push(accepted);
+    if(items.length===count)return items;
   }
-  return items;
+  return null;
 }
 function iqGo(level){
   if(!iqUnlocked(level))return false;

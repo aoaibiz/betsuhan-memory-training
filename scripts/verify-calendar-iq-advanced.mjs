@@ -126,6 +126,24 @@ for(let level=0;level<5;level++){
   const pair1=wdMakeQuestions(level,new Set(),2),pair2=iqMake(level,new Set(),2);
   assert.equal(new Set(pair1.map(q=>q.family)).size,2);assert.equal(new Set(pair2.map(q=>q.family)).size,2);
 }
+const blockedCalendarFamily='day-of-date';
+const calendarGenerator=wdDiverse;
+wdDiverse=(level,family)=>family===blockedCalendarFamily?null:calendarGenerator(level,family);
+for(let i=0;i<35;i++){
+  const qs=wdMakeQuestions(0);
+  assert.equal(qs.length,5);
+  assert.ok(qs.every(q=>q.family!==blockedCalendarFamily));
+}
+wdDiverse=calendarGenerator;
+const iqMaker=IQ_MAKERS[0][6];
+IQ_MAKERS[0][6]=()=>({...iqMaker(),prompt:'unusable'});
+for(let i=0;i<35;i++){
+  const qs=iqMake(0,new Set(['unusable']),5,['constant-sequence','interleaved-sequence','relative-order','unit-rate','equivalence-groups']);
+  assert.equal(qs.length,5);
+  assert.ok(qs.every(q=>q.family!=='ratio-sequence'));
+  assert.ok(qs.some(q=>IQ_EXTRA_FAMILIES.includes(q.family)));
+}
+IQ_MAKERS[0][6]=iqMaker;
 wdStats[2]={cleared:true,best:5};iqStats[2]={cleared:true,best:5};
 assert.ok(wdUnlocked(3)&&!wdUnlocked(4));assert.ok(iqUnlocked(3)&&!iqUnlocked(4));
 for(let level=3;level<=4;level++){
