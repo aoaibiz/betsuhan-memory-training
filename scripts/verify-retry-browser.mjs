@@ -73,17 +73,19 @@ try {
     while(await action(page,'skip').count())await action(page,'skip').click();
     await expectOutcome(page,'失敗');
   };
-  const passMemory=async(page,fingerprint)=>{
-    const seen=fingerprint.split('|');
-    const key=seen.find(v=>v.startsWith('鍵 ')).split(' ')[1];
-    const note=seen.find(v=>v.startsWith('付箋 ')).split(' ')[1];
-    const clock=seen.find(v=>v.startsWith('腕時計 ')).split(' ')[1].replace(':','');
-    const missing=['古い携帯','封筒','写真','手帳'].find(v=>!seen.includes(v));
+  const passMemory=async page=>{
     await page.clock.runFor(21100);
     await page.locator('#phSeal').click();
-    for(const [i,value] of [key,note,clock,missing].entries()){
-      if(i===1||i===2)await page.locator('#answer').fill(value);
-      else await action(page,'choose').filter({hasText:value}).click();
+    const questions=await page.evaluate(()=>state.round.questions);
+    for(const q of questions){
+      if(q.type==='input')await page.locator('#answer').fill(String(q.answer).replace(':',''));
+      else for(const a of Array.isArray(q.answer)?q.answer:[q.answer]){
+        const choices=action(page,'choose');
+        const optionIndex=q.options.indexOf(a);
+        assert.ok(optionIndex>=0);
+        assert.equal(await choices.nth(optionIndex).getAttribute('data-value'),a);
+        await choices.nth(optionIndex).click();
+      }
       await action(page,'answer').click();
     }
     await expectOutcome(page,'合格');
@@ -143,7 +145,7 @@ try {
     await start(page,'memory','memory-instant-10');
     const board4=await memoryBoard(page);
     assert.ok(![board1,board2,board3].includes(board4));
-    await passMemory(page,board4);
+    await passMemory(page);
     await report(page);await expectOutcome(page,'合格');await bounds(page);
     assert.equal(await page.getByRole('button',{name:'次のステージへ',exact:true}).count(),1);
     const memNext=page.getByRole('button',{name:'次のステージへ',exact:true});

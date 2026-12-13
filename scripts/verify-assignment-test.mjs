@@ -21,14 +21,14 @@ try{
     const page=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    page.on('dialog',d=>d.accept());
+    const acceptDialog=d=>d.accept();page.on('dialog',acceptDialog);
     await page.clock.install();
     await page.addInitScript(()=>{
       class Sound {
         constructor(){this.currentTime=0;this.state='running';this.destination={}}
         resume(){return Promise.resolve()}
         close(){return Promise.resolve()}
-        decodeAudioData(buf,ok){const b={duration:1,bytes:buf.byteLength};ok(b);return Promise.resolve(b)}
+        decodeAudioData(buf,ok,fail){if(window.testFailAudio){const e=new Error('test clip decode failure');fail?.(e);return Promise.reject(e)}const b={duration:1,bytes:buf.byteLength};ok(b);return Promise.resolve(b)}
         createBufferSource(){return {connect(){},start(){window.testRadio.push(this)},stop(){}}}
       }
       window.testRadio=[];
@@ -107,6 +107,27 @@ try{
     assert.equal(await checksum(),before,'individual scores must not be written by the assignment test');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('betsuhan-assignment-scores-v1')).length),1);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    if(width===390){
+      await act('start-assignment-test').click();
+      const scores=await page.evaluate(()=>localStorage.getItem('betsuhan-assignment-scores-v1'));
+      // Earlier files are stood in here: the completed 12/12 path above already drives every screen.
+      await page.evaluate(()=>{
+        for(const id of ['memory','weekday','iq','reception']){
+          assignmentCompleteFile(id,[{ok:true},{ok:false}]);
+          assignmentNext();
+        }
+        window.testFailAudio=true;
+      });
+      await act('field-show').click();
+      await page.getByRole('heading',{name:'日本語の音声を再生できませんでした'}).waitFor();
+      const cancel=page.waitForEvent('dialog').then(async d=>{assert.match(d.message(),/最初から/);await d.dismiss()});
+      // Use a one-shot override instead of the general auto-accept handler.
+      page.off('dialog',acceptDialog);
+      await Promise.all([cancel,page.getByRole('button',{name:'配属テストを最初からやり直す'}).click()]);
+      assert.equal(await page.evaluate(()=>assignment.rounds.length),4);
+      assert.equal(await page.evaluate(()=>localStorage.getItem('betsuhan-assignment-scores-v1')),scores);
+      assert.equal(await checksum(),before);
+    }
     assert.deepEqual(errors,[]);
     await page.close();
     console.log('PASS combined 6×2, all ranks, real UI navigation, retry after reload, separate scores',engine,width);
