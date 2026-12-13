@@ -129,9 +129,93 @@ function compare(level) {
   ], level === 3 ? "総額の差は何円？" : "総額が安いのはどちら？");
 }
 
+// The two advanced tiers use new scenarios rather than larger numbers in old drills.
+function advancedQuestion(facts, ask, answer, explanation, scene) {
+  return present(amount(scene + "。" + facts.map(([k,v])=>k+"："+v).join("、") + "。" + ask,
+    answer, explanation, 1, true), facts, scene + "。" + ask);
+}
+
+function advancedMental(level) {
+  const deep = level === 5;
+  const proration = () => {
+    const unit=pick(range(1000,4800,200)), first=pick(range(7,16)), extra=pick(range(2,7));
+    const months=pick(range(3,9)), discount=pick([10,15,20]);
+    const base = unit*first*12, added = unit*extra*(12-months);
+    const total=base+added, invoice=total*(100-(deep?discount:0))/100;
+    const facts=[["月額（1人分）",yen(unit)],["当初の人数",first+"人"],["増員の時点",months+"か月が終わった直後"],["追加人数",extra+"人"],["利用期間","12か月"]];
+    if(deep) {
+      const cap=invoice+pick(range(5000,23000,500));
+      facts.push(["割引",discount+"％引き（12か月分の合計に適用）"],["予算上限",yen(cap)]);
+      return advancedQuestion(facts,"予算は何円余りますか？",cap-invoice,
+        "当初の"+first+"人は12か月、追加の"+extra+"人は"+(12-months)+"か月。割引前"+yen(total)+" → 割引後"+yen(invoice)+"。予算との差は"+yen(cap-invoice)+"。","途中で増員する契約");
+    }
+    return advancedQuestion(facts,"12か月分の支払総額はいくら？",total,
+      "当初の"+first+"人は12か月で"+yen(base)+"、追加の"+extra+"人は残り"+(12-months)+"か月で"+yen(added)+"。合計"+yen(total)+"。","途中で増員する契約");
+  };
+  const nestedDiscount = () => {
+    const base=pick(range(14000,76000,2000)), r1=pick([10,20,25]), r2=pick([10,20]);
+    const fee=pick(range(400,1800,100)), after1=base*(100-r1)/100, after2=after1*(100-r2)/100;
+    const invoice=after2+fee;
+    const facts=[["最初の割引",r1+"％引き"],["次の割引","最初の割引後の金額を"+r2+"％引き"],["手数料","割引をすべて適用した後に"+yen(fee)+"を加算"]];
+    if(deep) {
+      facts.push(["手数料込みの支払額",yen(invoice)]);
+      return advancedQuestion(facts,"割引前の本体価格はいくら？",base,
+        "手数料を引くと"+yen(after2)+"。これを"+(100-r2)+"％で割ると"+yen(after1)+"、さらに"+(100-r1)+"％で割ると"+yen(base)+"。","二段階値引きの決裁");
+    }
+    facts.unshift(["本体価格",yen(base)]);
+    return advancedQuestion(facts,"手数料込みの支払額はいくら？",invoice,
+      yen(base)+" × "+(100-r1)+"％ ＝ "+yen(after1)+"。さらに × "+(100-r2)+"％ ＝ "+yen(after2)+"、手数料を足して"+yen(invoice)+"。","二段階値引きの決裁");
+  };
+  const breakEven = () => {
+    const a=pick(range(600,1800,100)), delta=pick(range(200,1200,100)),
+      equal=pick(range(5,22)), fee=delta*equal;
+    const facts=[["Aの月額",yen(a)],["Aの初回費用",yen(fee)],["Bの月額",yen(a+delta)],["Bの初回費用","0円"]];
+    if(deep) {
+      const target=pick(range(2,9))*delta+pick([0,50]);
+      facts.push(["目標","Aの総額をBより"+yen(target)+"以上安くする"]);
+      const months=Math.ceil((fee+target)/delta);
+      return advancedQuestion(facts,"最短で何か月？（数字のみ）",months,
+        "1か月あたりの差が"+yen(delta)+"。初回費用と目標差の合計"+yen(fee+target)+"以上を埋めるには、割った結果を切り上げて"+months+"か月。","契約の分岐点");
+    }
+    return advancedQuestion(facts,"AとBの総額が同じになるのは何か月？（数字のみ）",equal,
+      "Aは月に"+yen(delta)+"安い。初回費用"+yen(fee)+"を取り戻すのに "+fee+" ÷ "+delta+" ＝ "+equal+"か月。","契約の分岐点");
+  };
+  const tiered = () => {
+    const limit=pick(range(8,20)), first=pick(range(500,1300,100)), lower=first-pick([100,200,300]);
+    const over=pick(range(5,19)), fee=pick(range(400,1800,100)), spill=deep?pick(range(1,lower-1,50)):0;
+    const total=fee+limit*first+over*lower;
+    const facts=[["基本料金",yen(fee)],["1～"+limit+"個目の単価",yen(first)],[(limit+1)+"個目以降の単価",yen(lower)]];
+    if(deep) {
+      facts.push(["総予算",yen(total+spill)]);
+      return advancedQuestion(facts,"予算以内で最大何個買える？（数字のみ）",limit+over,
+        "基本料金と最初の"+limit+"個で"+yen(fee+limit*first)+"。残りで"+yen(lower)+"の品を"+over+"個買える（端数は切り捨て）。合計"+(limit+over)+"個。","段階料金の発注");
+    }
+    facts.push(["発注数",(limit+over)+"個"]);
+    return advancedQuestion(facts,"基本料金込みでいくら？",total,
+      yen(first)+" × "+limit+" ＋ "+yen(lower)+" × "+over+" ＋ "+yen(fee)+" ＝ "+yen(total)+"。","段階料金の発注");
+  };
+  const mixed = () => {
+    const n=pick(range(4,14)), a=pick(range(1200,3400,200)), b=pick(range(1400,4200,200));
+    const change=pick(range(1,n-1)), shipping=pick(range(500,2000,100)), refund=pick([10,15,20,25]);
+    const returned=a*change*(100-refund)/100, replace=b*change, net=a*n-returned+replace+shipping;
+    const facts=[["当初の発注",n+"個・1個"+yen(a)],["当初の注文から返品",change+"個"],["返品の返金率","返品分の購入額の"+(100-refund)+"％"],
+      ["代替品の発注","返品と同数・1個"+yen(b)],["変更時の送料",yen(shipping)]];
+    if(deep) {
+      const cap=net+pick(range(2300,7300,100));
+      facts.push(["すべての支払いに使える予算",yen(cap)],["追加発注","代替品と同じ単価。追加の送料は不要"]);
+      const remaining=cap-net,count=Math.floor(remaining/b);
+      return advancedQuestion(facts,"予算内で代替品をさらに最大何個追加できる？（数字のみ）",count,
+        "当初"+yen(a*n)+"から返金"+yen(returned)+"を引き、代替品"+yen(replace)+"と送料"+yen(shipping)+"を加えると"+yen(net)+"。残り"+yen(remaining)+"を単価"+yen(b)+"で割って切り捨て、"+count+"個。","返品と代替品");
+    }
+    return advancedQuestion(facts,"返金を引いたあとの支払総額はいくら？",net,
+      "当初"+yen(a*n)+" − 返金"+yen(returned)+" ＋ 代替品"+yen(replace)+" ＋ 送料"+yen(shipping)+" ＝ "+yen(net)+"。","返品と代替品");
+  };
+  return [proration(), nestedDiscount(), breakEven(), tiered(), mixed()];
+}
+
 export function generateMental(level) {
-  if (![1, 2, 3].includes(level)) throw new RangeError("level must be 1, 2 or 3");
-  const questions = shuffled([budget(level), lineItems(level), rebate(level), proportional(level), compare(level)]);
+  if (![1, 2, 3, 4, 5].includes(level)) throw new RangeError("level must be between 1 and 5");
+  const questions = shuffled(level < 4 ? [budget(level), lineItems(level), rebate(level), proportional(level), compare(level)] : advancedMental(level));
   return {
     signature: JSON.stringify(questions.map(({prompt}) => prompt).sort()),
     questions,
