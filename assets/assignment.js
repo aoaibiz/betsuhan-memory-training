@@ -19,6 +19,8 @@ function assignmentPair(questions,previous){
 function assignmentCombo(qs){return JSON.stringify(qs.map(q=>q.family).sort())}
 function assignmentStrings(x){return Array.isArray(x)?x.filter(v=>typeof v==='string'):[]}
 function assignmentQuestionKey(q){return q.noveltyKey??q.prompt}
+function assignmentSeenKeys(id){return assignmentStrings(read(ASSIGNMENT_SEEN,{})?.[id]?.keys)}
+function assignmentPreviousPortraits(){const rows=read(ASSIGNMENT_SEEN,{})?.reception?.faces;return Array.isArray(rows)?rows.filter(Number.isInteger):[]}
 function assignmentPrepare(level){
   const stored=read(ASSIGNMENT_SEEN,{});
   const since=stored&&typeof stored==='object'&&!Array.isArray(stored)?stored:{};
