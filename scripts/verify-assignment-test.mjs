@@ -38,7 +38,7 @@ try{
     await page.waitForFunction(()=>!!window.BetsuhanMissionContent);
     const act=(a,s='')=>page.locator('button[data-action="'+a+'"]'+s);
     const app=page.locator('#app');
-    const mode=async s=>app.evaluate(el=>el.dataset.page===s);
+    const mode=async s=>app.evaluate((el,expected)=>el.dataset.page===expected,s);
     const checksum=()=>page.evaluate(()=>JSON.stringify(Object.keys(localStorage).filter(k=>/record|scores|stage-progress|weekday-v1|iq-v1/.test(k)&&!k.includes('assignment')).sort().map(k=>[k,localStorage.getItem(k)])));
     const go=async level=>{
       await act('exam-menu').click();
