@@ -996,7 +996,7 @@ function fieldAnswer(value){
  const q=r.pack.questions[r.answers.length];if(!q)return;
  if(q.numberInput){
   value=String(value).normalize('NFKC').trim().replace(/[,、]/g,'');
-  if(!/^\d{1,15}$/.test(value)){const status=document.querySelector('.field-input-error');if(status)status.textContent='金額を数字で入力してください。';return}
+  if(!/^\d{1,15}$/.test(value)){const status=document.querySelector('.field-input-error');if(status)status.textContent='答えを数字で入力してください。';return}
   value=String(Number(value));
  }else if(!q.options.includes(value))return;
  r.answers.push(value);
