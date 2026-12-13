@@ -42,6 +42,7 @@ try{
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    if(id==='reception'){
     await action('field-show').click();
+    await page.locator('.field-face').waitFor();
     for(let i=1;i<=5;i++){
      assert.match(await page.locator('.qcount').innerText(),new RegExp('招待客 '+i+' / 5'));
      await page.locator('.field-face').evaluate(i=>i.decode());

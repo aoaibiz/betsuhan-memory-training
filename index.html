@@ -372,7 +372,7 @@ button.ai-review-target{background:#f7ecd6;color:#58401f;border-color:#ad9366;}
 .ai-review-close{display:block;min-height:44px;margin-left:auto;padding:4px 10px;border:0;background:none;color:#62543e;text-decoration:underline;cursor:pointer;}
 .ai-review-dialog :focus-visible,.ai-review-trigger:focus-visible{outline:3px solid #765324;outline-offset:2px;}
 /* Generated mission details */
-.field-face{width: min(42vw, 160px);height:auto;display:block;margin:0 auto 12px;border-radius:16px}
+.field-face{width:min(42vw, 160px);height:auto;aspect-ratio:1;object-fit:cover;display:block;margin:0 auto 12px;border-radius:16px}
 .field-person{text-align:center;min-height:230px;padding:12px 0}
 .field-person p,.field-tape p{line-height:1.7;overflow-wrap:break-word}
 .field-person .qtext{margin:.35em 0}
@@ -830,16 +830,21 @@ function fieldStart(cfg,level){
  if(typeof make!=='function'){toast('任務データを読み込めません。画面を更新してもう一度お試しください。');return false}
  const key=fieldKey(cfg.id,'history'),history=read(key,[]);
  if(!storageOK||!Array.isArray(history)||!history.every(x=>typeof x==='string')){noveltyAlert();return false}
- const seen=new Set(history);
+ // Keep only the immediately previous face set, but retain all semantic round signatures.
+ // Store both in the same write, so retry and reload observe the same round history.
+ const lastFacePrefix='last-portrait:';
+ const isReception=cfg.id==='reception';
+ const previousFaces=isReception?history.filter(k=>/^last-portrait:\d+$/.test(k)).map(k=>Number(k.slice(lastFacePrefix.length))):[];
+ const seen=new Set(isReception?history.filter(k=>!k.startsWith(lastFacePrefix)):history);
  let pack, keys;
  for(let i=0;i<120;i++){
-  const candidate=make(level+1);
+  const candidate=isReception?make(level+1,{excludePortraits:previousFaces}):make(level+1);
   if(!candidate||typeof candidate.signature!=='string'||!candidate.signature||candidate.questions?.length!==5)continue;
   const fingerprints=fieldKeys(cfg,candidate);
   if(fingerprints.length!==new Set(fingerprints).size||fingerprints.some(k=>seen.has(k)))continue;
   pack=candidate;keys=fingerprints;break;
  }
- if(!pack||!write(key,[...seen,...keys])){noveltyAlert();return false}
+ if(!pack||!write(key,[...seen,...keys,...(isReception?pack.portraitIds.map(id=>lastFacePrefix+id):[])])){noveltyAlert();return false}
  fieldCancelAudio();
  fieldRound={cfg,level,pack,answers:[],score:0,saved:true,phase:cfg.id==='mental'?'report':'ready',card:0,error:false};
  beginMission('field-play');fieldFocus();return true;
@@ -879,22 +884,36 @@ function fieldHear(){
 }
 function fieldShow(){
  if(state.page!=='field-play'||fieldRound?.phase!=='ready')return;
- if(fieldRound.cfg.id==='radio')fieldHear();else fieldFaces();
+ if(fieldRound.cfg.id==='radio')fieldHear();else fieldLoadFaces();
 }
-function fieldFace(svg){
- // The SVG comes only from bundled artwork. img data URLs don't interpret script.
- return '<img class="field-face" alt="招待客の顔のイラスト" src="data:image/svg+xml,'+esc(encodeURIComponent(svg))+'">';
+function fieldLoadFaces(){
+ const r=fieldRound;
+ r.phase='portrait-loading';fieldRefresh();
+ const current=()=>fieldRound===r&&state.page==='field-play'&&r.phase==='portrait-loading';
+ const fail=()=>{if(!current())return;clearTimers();r.phase='portrait-error';fieldRefresh()};
+ schedule(fail,7000);
+ Promise.all(r.pack.cards.map(c=>{
+  const img=new Image();img.src=c.face;return img.decode();
+ })).then(()=>{if(!current())return;clearTimers();fieldFaces()}).catch(fail);
+}
+function fieldFace(src){
+ if(!/^assets\/reception-portrait-v1-(0[1-9]|1[0-2])\.webp$/.test(src))return '';
+ return '<img class="field-face" src="'+esc(src)+'" width="320" height="320" alt="招待客の顔写真">';
 }
 function fieldPlay(){
  const r=fieldRound,{cfg,pack,phase}=r;let body;
  if(phase==='ready'){
   body='<h2 class="qtext" tabindex="-1" data-field-focus>'+esc(cfg.id==='radio'?'音声は一度だけ':'5人の顔を一人ずつ覚える')+'</h2><p>'+esc(pack.briefing||cfg.lead)+'</p>'+btn(cfg.id==='radio'?'音声を聞く':'招待客を見る','field-show',true);
+ }else if(phase==='portrait-loading'){
+  body='<h2 class="qtext" tabindex="-1" data-field-focus role="status">顔写真を準備中</h2>';
+ }else if(phase==='portrait-error'){
+  body='<h2 class="qtext" tabindex="-1" data-field-focus>顔写真を読み込めませんでした</h2>'+btn('新しい問題で再挑戦','event-start',true,'data-event="reception" data-stage="'+r.level+'"');
  }else if(phase==='observe'){
   const c=pack.cards[r.card];
   body='<p class="qcount">招待客 '+(r.card+1)+' / '+pack.cards.length+'</p><div class="field-person">'+fieldFace(c.face)+'<h2 class="qtext" tabindex="-1" data-field-focus>'+esc(c.name)+'</h2>'+(r.level>0?'<p>'+esc(c.fact)+'</p>':'')+'</div>';
  }else if(phase==='distractor'){
   const q=pack.interlude;
-  body='<h2 class="qtext readable-copy" tabindex="-1" data-field-focus>'+promptLines(q.prompt)+'</h2><p>この確認は採点されません。</p><div class="wd-answers">'+q.options.map(n=>btn(esc(n),'field-distractor')).join('')+'</div>';
+  body='<h2 class="qtext readable-copy" tabindex="-1" data-field-focus>'+promptLines(q.prompt)+'</h2><div class="wd-answers">'+q.options.map(n=>btn(esc(n),'field-distractor')).join('')+'</div>';
  }else if(phase==='listen'){
   body='<h2 class="qtext" tabindex="-1" data-field-focus>音声を受信中</h2><p class="field-audio-status" role="status">再生が終わると問題が表示されます。</p>';
  }else if(phase==='audio-error'){
@@ -940,7 +959,7 @@ function fieldResult(){
   buttons:btn('難易度選択へ','mission',false,'data-event="'+cfg.id+'"','btn-quiet')});
 }
 function fieldInterrupt(){
- if(state.page!=='field-play'||!['observe','listen'].includes(fieldRound?.phase))return;
+ if(state.page!=='field-play'||!['portrait-loading','observe','listen'].includes(fieldRound?.phase))return;
  fieldCancelAudio();clearTimers();fieldRound.phase='interrupted';render();
 }
 
