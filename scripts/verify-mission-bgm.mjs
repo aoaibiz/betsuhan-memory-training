@@ -52,8 +52,9 @@ try{
       await action('event-start','[data-stage="'+id+'"]').click();
       await started();
     };
+    await page.addInitScript(()=>localStorage.setItem('betsuhan-v1-prefs',JSON.stringify({duration:3,bgmVolume:0.3})));
     await page.goto(base);await silent();
-    await nav('settings').click();await page.selectOption('#bgm-volume','0.3');await silent();
+    assert.equal(await nav('settings').count(),0);
     for(const kind of ['instant','layout','cipher','change']){
       await select('memory','memory-'+kind+'-20',kind);
       await action('observe').click();
