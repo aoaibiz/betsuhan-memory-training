@@ -92,10 +92,9 @@ try {
     const dates=[];
     for(let i=0;i<5;i++){
       const value=await page.locator('.wd-date').innerText();
-      const [y,m,d]=value.match(/\d+/g).map(Number);
       dates.push(value);
-      const weekday=new Date(Date.UTC(y,m-1,d)).getUTCDay();
-      await page.locator('button[data-action="wd-answer"][data-value="'+(pass||i>0?weekday:(weekday+1)%7)+'"]').click();
+      const [answer,count]=await page.evaluate(()=>{const q=wd.dates[wd.answers.length];return [wdCorrectIndex(q),q.options.length]});
+      await page.locator('button[data-action="wd-answer"][data-value="'+(pass||i>0?answer:(answer+1)%count)+'"]').click();
     }
     return dates;
   };

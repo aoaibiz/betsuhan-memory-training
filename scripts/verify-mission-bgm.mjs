@@ -70,7 +70,7 @@ try{
     }
     await select('weekday','0');
     for(let i=0;i<5;i++){
-      const day=await page.evaluate(()=>wdCalc(wd.dates[wd.answers.length]).answer);
+      const day=await page.evaluate(()=>wdCorrectIndex(wd.dates[wd.answers.length]));
       await action('wd-answer','[data-value="'+day+'"]').click();
       await unchanged();
     }

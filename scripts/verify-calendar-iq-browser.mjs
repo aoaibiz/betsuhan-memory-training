@@ -23,17 +23,17 @@ async function run(page,event,level,{pass}){
     const data=await page.evaluate(event=>{
       if(event==='weekday'){
         const x=wd.dates[wd.answers.length];
-        return {text:wdPrompt(x),answer:new Date(Date.UTC(x.y,x.m-1,x.d)).getUTCDay(),key:wdLabel(x)};
+        return {text:x.prompt,answer:wdCorrectIndex(x),key:x.noveltyKey,family:x.family};
       }
       const q=iq.questions[iq.answers.length];
-      return {text:q.prompt,answer:q.answer,key:iqNoveltyKey(q)};
+      return {text:q.prompt,answer:q.answer,key:iqNoveltyKey(q),family:q.family};
     },event);
     assert.equal((await page.locator('.qtext').innerText()).replace(/\s/g,''),data.text.replace(/\s/g,''));
     const options=page.locator('button[data-action="'+(event==='weekday'?'wd-answer':'iq-answer')+'"]');
     const index=(await options.evaluateAll(nodes=>nodes.map(n=>n.dataset.value))).indexOf(String(data.answer));
     assert.ok(index>=0);
     await options.nth(!pass&&n===0?(index+1)%(await options.count()):index).click();
-    seen.push(data.key);
+    seen.push(data);
   }
   const text=await page.locator('main').innerText();
   assert.match(text,pass?/合格/:/失敗/);
@@ -72,7 +72,8 @@ try{
           const failed=await run(page,event,3,{pass:false});
           await page.getByRole('button',{name:'再挑戦（新しい問題）',exact:true}).click();
           const passed=await run(page,event,3,{pass:true});
-          assert.ok(passed.every(x=>!failed.includes(x)));
+          assert.ok(passed.every(x=>!failed.some(y=>x.key===y.key)));
+          assert.ok(passed.some(x=>!failed.some(y=>x.family===y.family)));
           await page.getByRole('button',{name:'次のステージへ',exact:true}).click();
           await run(page,event,4,{pass:true});
           assert.deepEqual(await page.evaluate(event=>{

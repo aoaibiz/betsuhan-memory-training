@@ -660,16 +660,16 @@ const WD_NAMES=['日','月','火','水','木','金','土'].map(x=>x+'曜日');
 const WD_CODES=[0,3,3,6,1,4,6,2,5,0,3,5];
 const WD_KEY='betsuhan-weekday-v1';
 const WD_LEVELS=[
-  {name:'初級：月コード',desc:'1900年代・平年の3〜12月',tag:'月コードと余り'},
-  {name:'中級：うるう年',desc:'1900・2000年代の1〜2月を中心に',tag:'うるう年なら1〜2月だけ −1'},
-  {name:'上級：年代ミックス',desc:'1900〜2099年、全12か月から出題',tag:'世紀補正とうるう年を見抜く'},
-  {name:'特級：月またぎ',desc:'前後の日数から求める。月末や2月、年末をまたぐ',tag:'基準の曜日を出して、日数を前後にずらす'},
-  {name:'最上級：暦の折り返し',desc:'週と日を2回ずらす。月・年・うるう日の境目が混ざる',tag:'前後の符号をそろえてから、7日単位をまとめる'}
+  {name:'初級：月コード',desc:'曜日を出す・日程をずらす・同じ曜日を数える',tag:'月コードと曜日の周期'},
+  {name:'中級：うるう年',desc:'うるう年の1〜2月や月間カレンダーの問題',tag:'うるう年なら1〜2月だけ −1'},
+  {name:'上級：年代ミックス',desc:'世紀・月をまたいだ照合、2段階の日程変更',tag:'世紀補正とうるう年を見抜く'},
+  {name:'特級：月またぎ',desc:'月末・年末の予定変更、2つの周期の照合',tag:'基準の曜日を出して、日数を前後にずらす'},
+  {name:'最上級：暦の折り返し',desc:'複数の予定変更・月内の逆引き・集合日の照合',tag:'前後の符号をそろえてから、7日単位をまとめる'}
 ];
 const wdSaved=read(WD_KEY,{});
 let wdStats=wdSaved&&typeof wdSaved==='object'&&!Array.isArray(wdSaved)?wdSaved:{};
 let wd=null,wdRecent=[];
-const WD_NOVELTY_KEY='betsuhan-weekday-recent-v1',WD_NOVELTY_LIMIT=150;
+const WD_NOVELTY_KEY='betsuhan-weekday-recent-v1',WD_NOVELTY_LIMIT=150,WD_LAST_FAMILIES='betsuhan-weekday-last-families-v1';
 const wdLeap=y=>y%4===0&&(y%100!==0||y%400===0);
 const wdDate=(y,m,d)=>({y,m,d});
 const wdLabel=({y,m,d})=>y+'年'+m+'月'+d+'日';
@@ -721,23 +721,127 @@ function wdSet(level,previous=[]){
     if(x.y>=1900&&x.y<=2099&&!seen.has(wdLabel(x))){seen.add(wdLabel(x));return x}
   }throw Error('no fresh date')}));
 }
+/* Each calendar family asks for a different operation, not just a fresh date. */
+const wdMod=n=>((n%7)+7)%7;
+const wdDays=(a,b)=>(Date.UTC(b.y,b.m-1,b.d)-Date.UTC(a.y,a.m-1,a.d))/86400000;
+const wdMonthEnd=({y,m})=>new Date(Date.UTC(y,m,0)).getUTCDate();
+const wdAllMonths=Array.from({length:12},(_,i)=>i+1);
+function wdAnchor(level){
+  if(level===0)return wdRandom(1900,1999,wdAllMonths.slice(2),y=>!wdLeap(y));
+  if(level===1)return rng(2)?wdRandom(1904,2096,[1,2],wdLeap):wdRandom(1900,2099,[1,2],y=>!wdLeap(y));
+  if(level===2)return wdRandom(1900,2099,wdAllMonths);
+  return wdBoundary(level,rng(5)).base;
+}
+function wdCalendarMath(x){
+  const c=wdCalc(x);
+  const reason=c.adjust?'うるう年の1・2月なので −1。':wdLeap(x.y)?'うるう年でも3月以降なので −1 しない。':'平年なので −1 しない。';
+  return [c.yy,c.q,c.code,x.d,c.century].join(' ＋ ')+(c.adjust?' − 1':'')+' ＝ '+c.total+'。÷ 7 の余り '+c.answer+'。'+reason+' '+wdLabel(x)+'は'+WD_NAMES[c.answer]+'です。';
+}
+function wdDiverse(level,family){
+  const base=wdAnchor(level),day=wdCalc(base).answer,w=WD_NAMES[day],number=n=>n+'日';
+  const make=(prompt,answer,options,why,proof,extra={})=>({...base,...extra,family,prompt,answer,options,why,proof,noveltyKey:'weekday:'+prompt});
+  const weekdays=(prompt,n,why,proof,extra)=>make(prompt,WD_NAMES[wdMod(n)],WD_NAMES,why,proof,extra);
+  const nums=(n,others,unit)=>shuffle([...new Set([n,...others].filter(x=>x>=0))].slice(0,4).map(unit));
+  switch(family){
+    case 'day-of-date':
+      return weekdays(wdLabel(base)+'は何曜日？',day,wdCalendarMath(base),{base});
+    case 'known-day-shift': {
+      const delta=(1+rng(level===0?6:13)+level*7)*(rng(2)?1:-1);
+      const target=wdShift(base,delta);
+      return weekdays(wdLabel(base)+'は'+w+'。'+wdShiftLabel(delta)+'は何曜日？',day+delta,'基準は'+w+'。7日分は同じ曜日なので、残りだけを'+(delta>0?'先':'前')+'へずらせば '+WD_NAMES[wdMod(day+delta)]+'です。',{base,delta},{...target,base,delta});
+    }
+    case 'compare-dates': {
+      const delta=2+rng(17+level*7),target=wdShift(base,delta);
+      const remainder=wdMod(delta);
+      return weekdays(wdLabel(base)+'は'+w+'。'+wdLabel(target)+'は何曜日？',day+delta,'2つの日付の差は'+delta+'日。7日で一周するので、'+w+'の'+remainder+'日後と同じです。',{base,delta,target},{...target,base,delta});
+    }
+    case 'next-occurrence': {
+      const gap=1+rng(7),skip=level>=3?1+rng(level-1):0,total=gap+skip*7,target=wdShift(base,total),tomorrow=WD_NAMES[wdMod(day+gap)];
+      const body=skip?'翌日以降に来る'+tomorrow+'のうち、'+(skip+1)+'回目':'翌日以降、最初に来る'+tomorrow;
+      const opts=nums(total,shuffle(Array.from({length:6},(_,i)=>1+i+skip*7).filter(n=>n!==total).concat((skip+1)*7)),n=>n+'日後');
+      return make(wdLabel(base)+'は'+w+'。'+body+'は何日後？',total+'日後',opts,'最初の'+tomorrow+'は'+gap+'日後。'+(skip?'そこから'+skip+'週間（'+skip*7+'日）足します。':'当日は数えず、曜日が同じでも次は7日後です。'),{base,gap,skip,target},{...target,base,delta:total});
+    }
+    case 'weekday-frequency': {
+      const len=level===0?8+rng(6):15+rng(21+level*7),target=rng(7),gap=wdMod(target-day),num=gap>=len?0:Math.floor((len-1-gap)/7)+1,end=wdShift(base,len-1);
+      return make(wdLabel(base)+'（'+w+'）から'+wdLabel(end)+'まで、両端を含めて'+WD_NAMES[target]+'は何回？',num+'回',nums(num,[num+1,num-1,num+2,num-2,num+3],n=>n+'回'),'対象期間は'+len+'日。最初の'+WD_NAMES[target]+'は初日から'+gap+'日後で、そこから7日ごとに数えると'+num+'回です。',{base,end,target,len});
+    }
+    case 'nth-weekday-of-month': {
+      const first=wdDate(base.y,base.m,1),start=wdCalc(first).answer,cap=wdMonthEnd(first),target=rng(7),gap=wdMod(target-start),k=1+rng(Math.floor((cap-1-gap)/7)+1),n=1+gap+7*(k-1);
+      return make(base.y+'年'+base.m+'月の1日は'+WD_NAMES[start]+'。この月の'+k+'回目の'+WD_NAMES[target]+'は何日？',number(n),nums(n,shuffle([n-7,n+7,n-1,n+1,n-2,n+2].filter(d=>d>=1&&d<=cap)),number),'月初から'+gap+'日進めると、最初の'+WD_NAMES[target]+'は'+(1+gap)+'日。さらに'+(k-1)+'週間進めます。',{base:first,target,k},{d:n});
+    }
+    case 'chained-shifts': {
+      const first=(7*(1+rng(level+1))+1+rng(6))*(rng(2)?1:-1),second=(1+rng(7+level*4))*(rng(2)?1:-1),delta=first+second,target=wdShift(base,delta);
+      const question=wdLabel(base)+'（'+w+'）の'+wdWeekShiftLabel(first)+'。そこから'+wdShiftLabel(second)+'は何曜日？';
+      return weekdays(question,day+delta,'最初と次の移動を符号つきで足します。差し引き'+(delta===0?'0日':wdShiftLabel(delta))+'。7日分を消して曜日だけ求めます。',{base,first,second,delta},{...target,base,delta,first,second});
+    }
+    case 'wrong-record': {
+      const radius=9+level*7,offsets=shuffle(Array.from({length:radius*2+1},(_,i)=>i-radius).filter(i=>i!==0)).slice(0,4).sort((a,b)=>a-b),bad=rng(4),names=['A','B','C','D'];
+      const labels=offsets.map((delta,i)=>({delta,claimed:wdMod(day+delta+(i===bad?1+rng(6):0))}));
+      const options=names.map(n=>n+'の記録');
+      return make(wdLabel(base)+'（'+w+'）を基準に、曜日が間違っている記録を1つ選びます。'+labels.map(({delta,claimed},i)=>names[i]+'：'+wdLabel(wdShift(base,delta))+'・'+WD_NAMES[claimed]).join('。')+'。間違いはどれ？',options[bad],options,'基準から各日付まで何日ずれるかを見ます。'+names[bad]+'の日付は基準の'+wdShiftLabel(offsets[bad])+'なので、本当は'+WD_NAMES[wdMod(day+offsets[bad])]+'。他の3つは一致します。',{base,labels});
+    }
+    case 'workday-count': {
+      const len=20+rng(22+level*3),end=wdShift(base,len-1),closures=[];
+      for(let offset=1;offset<len-1;offset++){const iso=wdMod(day+offset);if(iso>0&&iso<6)closures.push(offset)}
+      const holidays=shuffle(closures).slice(0,level===4?3:2),workdays=closures.length+Number(day>0&&day<6)+Number(wdMod(day+len-1)>0&&wdMod(day+len-1)<6);
+      const labels=holidays.slice().sort((a,b)=>a-b).map(o=>wdLabel(wdShift(base,o)));
+      const n=workdays-holidays.length;
+      return make(wdLabel(base)+'（'+w+'）から'+wdLabel(end)+'まで、両端を含めます。土曜・日曜と '+labels.join('、')+' は休み。この期間の稼働日は何日？',number(n),nums(n,[n-1,n+1,n+2,n-2,n+3],number),'まず'+len+'日間の土日を除くと'+workdays+'日。臨時の休み'+holidays.length+'日を引いて '+n+'日です。',{base,end,len,holidays});
+    }
+    case 'next-shared-cycle': {
+      const pairs=[[3,4],[4,6],[5,7],[6,8],[6,9],[7,10],[8,12],[9,12]],p=pairs[rng(pairs.length)],target=wdShift(base,Array.from({length:100},(_,i)=>i+1).find(i=>p.every(k=>i%k===0))),delta=wdDays(base,target);
+      return weekdays(wdLabel(base)+'は'+w+'。A班は'+p[0]+'日ごと、B班は'+p[1]+'日ごとに集合します。この日、両班が同時に集合しました。次の同時集合は何曜日？',day+delta,'両方の間隔で割り切れる最小の日数が'+delta+'日。'+w+'から '+(delta%7)+' 曜日分だけ先に進みます。',{base,cycles:p,delta},{...target,base,delta});
+    }
+  }
+}
+const WD_DIVERSE_FAMILIES=[
+  ['day-of-date','known-day-shift','compare-dates','next-occurrence','weekday-frequency','nth-weekday-of-month'],
+  ['day-of-date','known-day-shift','compare-dates','next-occurrence','weekday-frequency','nth-weekday-of-month','wrong-record'],
+  ['day-of-date','compare-dates','next-occurrence','weekday-frequency','nth-weekday-of-month','wrong-record','chained-shifts'],
+  ['day-of-date','compare-dates','next-occurrence','weekday-frequency','nth-weekday-of-month','wrong-record','chained-shifts','next-shared-cycle','workday-count'],
+  ['day-of-date','compare-dates','next-occurrence','weekday-frequency','nth-weekday-of-month','wrong-record','chained-shifts','next-shared-cycle','workday-count']
+];
+function wdMakeQuestions(level,seen=new Set(),count=5,previousFamilies=[]){
+  const families=WD_DIVERSE_FAMILIES[level];if(!families||!Number.isInteger(count)||count<1||count>families.length)return null;
+  const prev=new Set(previousFamilies);
+  let selected=shuffle(families);
+  if(prev.size===count&&selected.slice(0,count).every(f=>prev.has(f))){
+    const other=selected.findIndex(f=>!prev.has(f));if(other>=count)[selected[count-1],selected[other]]=[selected[other],selected[count-1]];
+  }
+  const out=[],fresh=new Set();
+  for(const family of selected.slice(0,count)){
+    let accepted;
+    for(let i=0;i<180;i++){
+      const q=wdDiverse(level,family);
+      if(q&&q.y>=1900&&q.y<=2099&&q.options.length>=4&&q.options.includes(q.answer)&&!seen.has(q.noveltyKey)&&!seen.has(q.prompt)&&!fresh.has(wdLabel(q))){accepted=q;break}
+    }
+    if(!accepted)return null;
+    fresh.add(wdLabel(accepted));out.push(accepted);
+  }
+  return out;
+}
 const wdUnlocked=i=>!!WD_LEVELS[i]&&(i===0||wdStats[i]?.cleared===true||wdStats[i-1]?.cleared===true);
 function wdGo(i){
   if(!Number.isInteger(i)||!WD_LEVELS[i]||!wdUnlocked(i))return false;
   const disk=read(WD_NOVELTY_KEY,[]);
   const validDate=x=>Number.isInteger(x?.y)&&Number.isInteger(x.m)&&Number.isInteger(x.d);
-  const recent=[...new Map([...wdRecent,...(Array.isArray(disk)?disk:[])].filter(validDate).map(x=>[wdLabel(x),x])).values()].slice(0,WD_NOVELTY_LIMIT);
-  let dates;try{dates=wdSet(i,recent.concat(wd?.dates??[]))}catch{noveltyAlert();return false}
-  wdRecent=[...dates,...recent].slice(0,WD_NOVELTY_LIMIT);write(WD_NOVELTY_KEY,wdRecent);
+  const recent=[...new Map([...wdRecent,...(Array.isArray(disk)?disk:[])].filter(validDate).map(x=>[x.noveltyKey??wdLabel(x),x])).values()].slice(0,WD_NOVELTY_LIMIT);
+  const previous=read(WD_LAST_FAMILIES,{}),last=Array.isArray(previous?.[i])?previous[i]:[];
+  const carried=typeof assignmentSeenKeys==='function'?assignmentSeenKeys('weekday'):[];
+  const dates=wdMakeQuestions(i,new Set([...carried,...recent.map(q=>q.noveltyKey??('weekday:'+wdLabel(q)+'は何曜日？'))]),5,last);
+  if(!dates){noveltyAlert();return false}
+  wdRecent=[...dates.map(({y,m,d,noveltyKey})=>({y,m,d,noveltyKey})),...recent].slice(0,WD_NOVELTY_LIMIT);if(!write(WD_NOVELTY_KEY,wdRecent)){noveltyAlert();return false}
+  if(!write(WD_LAST_FAMILIES,{...previous,[i]:dates.map(q=>q.family)})){noveltyAlert();return false}
   wd={level:i,dates,retry:false,answers:[],saved:true};
   beginMission('weekday-play');wdFocus();return true;
 }
+const wdCorrectIndex=q=>q.options?q.options.indexOf(q.answer):wdCalc(q).answer;
 function wdFocus(){document.querySelector('[data-wd-focus]')?.focus({preventScroll:true})}
 function wdAnswer(value){
-  if(state.page!=='weekday-play'||!wd||!Number.isInteger(value)||value<0||value>6)return;
+  if(state.page!=='weekday-play'||!wd||!Number.isInteger(value)||value<0||value>=(wd.dates[wd.answers.length]?.options??WD_NAMES).length)return;
   wd.answers.push(value);
   if(wd.answers.length===wd.dates.length){
-    wd.score=wd.answers.filter((a,i)=>a===wdCalc(wd.dates[i]).answer).length;
+    wd.score=wd.answers.filter((a,i)=>a===wdCorrectIndex(wd.dates[i])).length;
     const old=wdStats[wd.level]||{};
     wdStats[wd.level]={best:wd.retry?old.best??null:Math.max(old.best??0,wd.score),last:wd.score,cleared:!!old.cleared||(!wd.retry&&wd.score===5),freshClear:old.freshClear===true||(!wd.retry&&wd.score===5)};
     wd.saved=write(WD_KEY,wdStats);setPage('weekday-result');
@@ -858,37 +962,97 @@ const IQ_MAKERS=[
  ]
 ];
 const iqNoveltyKey=q=>q.noveltyKey??q.prompt;
-function iqMake(level,seen){
-  const items=[],all=IQ_MAKERS[level];
-  if(!all)return null;
-  const logic=level>=3?[all[3]]:shuffle([all[3],all[5]]);
-  const draw=make=>{
-    for(let attempts=0;attempts<160;attempts++){
-      const candidate=make();
-      if(candidate&&!seen.has(candidate.prompt)&&!seen.has(iqNoveltyKey(candidate))&&!items.some(x=>iqNoveltyKey(x)===iqNoveltyKey(candidate)))return candidate;
+/* Several distinct mental operations are available within every rank. */
+const IQ_MAKER_FAMILIES=[
+ ['constant-sequence','constant-sequence','interleaved-sequence','relative-order','unit-rate','equivalence-groups','ratio-sequence'],
+ ['alternating-sequence','grow-differences','interleaved-sequence','relative-order','sum-and-difference','relative-order','area-difference'],
+ ['alternating-sequence','table-transform','grow-differences','relative-order','sum-and-difference','conditional-logic','interleaved-sequence'],
+ ['two-variable-count','interleaved-sequence','sum-and-difference','relative-order','inverse-operation','inverse-operation','grow-differences'],
+ ['inverse-operation','sum-and-difference','interleaved-sequence','relative-order','sum-and-difference','inverse-operation','alternating-sequence'],
+];
+function iqExtras(level,family){
+  const r=iqInt;
+  switch(family){
+    case 'set-overlap': {
+      const both=r(2,20+5*level),a=r(3,20+5*level),b=r(3,20+5*level),neither=r(2,18+5*level),all=both+a+b+neither;
+      if(level<2)return {...iqNumeric('登録者'+all+'人のうち、A任務に'+(both+a)+'人、B任務に'+(both+b)+'人が参加し、両方に参加したのは'+both+'人です。どちらにも参加しなかったのは何人？',neither,'両方の'+both+'人が二重に数えられています。最低1つに参加した人数は '+(both+a)+'＋'+(both+b)+'−'+both+'＝'+(all-neither)+'。登録者全体から引きます。'),proof:{a,b,both,neither}};
+      return {...iqNumeric('登録者'+all+'人のうち、A任務に'+(both+a)+'人、B任務に'+(both+b)+'人が参加。どちらにも参加しなかったのは'+neither+'人です。'+(level>=4?'どちらか片方だけ':'両方')+'に参加したのは何人？',level>=4?a+b:both,'最低1つに参加した '+(all-neither)+'人と、A・Bの人数を単純に足した '+(a+b+2*both)+'人の差で、両方参加の'+both+'人が分かります。'+(level>=4?'片方だけなら '+(all-neither)+'−'+both+'＝'+(a+b)+'人です。':'')),proof:{a,b,both,neither}};
     }
-    return null;
-  };
-  let first=null,used=null;
-  for(const make of logic)if((first=draw(make))){used=make;break}
-  if(!first)return null;
-  items.push(first);
-  for(const make of shuffle(all.filter(x=>x!==used))){
-    const q=draw(make);if(q)items.push(q);
-    if(items.length===IQ_N)return shuffle(items);
+    case 'position-movement': {
+      const dirs=['北','東','南','西'],steps=level+2,va=[[0,1],[1,0],[0,-1],[-1,0]],heading=r(0,3),ops=Array.from({length:steps},()=>[r(1,3)===1?-1:1,r(1,6+level)]);
+      let cur=heading,x=0,y=0;
+      for(const [turn,n] of ops){cur=(cur+turn+4)%4;x+=va[cur][0]*n;y+=va[cur][1]*n}
+      const label=(a,b)=>(a===0?'東西移動なし':(a>0?'東':'西')+Math.abs(a))+'・'+(b===0?'南北移動なし':(b>0?'北':'南')+Math.abs(b));
+      const answer=label(x,y),alts=shuffle([...new Set([label(-x,y),label(x,-y),label(y,x),label(x+1,y),label(x,y+1),label(x-1,y-1)].filter(o=>o!==answer))]).slice(0,3);
+      return {...iqText('出発点で'+dirs[heading]+'を向いています。'+ops.map(([turn,n])=>(turn===1?'右':'左')+'に90度向きを変えて'+n+'歩進む').join('。')+'。出発点から見た到着点は？',answer,[answer,...alts],'向きを毎回更新しながら、東西と南北の歩数を別々に足し引きします。結果は '+answer+'。'),proof:{heading,ops}};
+    }
+    case 'exclusive-logic': {
+      const n=Math.min(3+level,7),names=iqNames(n),hidden=r(0,n-1),truth=k=>[hidden].includes(k);
+      const all=[...Array(n).keys()].flatMap(i=>[...Array(n).keys()].filter(j=>i<j).flatMap(j=>[{line:names[i]+'か'+names[j]+'のどちらかが当番',f:x=>x===i||x===j},{line:names[i]+'も'+names[j]+'も当番ではない',f:x=>x!==i&&x!==j}]));
+      for(let a=0;a<80;a++){
+        const clues=shuffle(all).slice(0,level+3),k=clues.filter(c=>c.f(hidden)).length,solutions=names.map((_,i)=>i).filter(i=>clues.filter(c=>c.f(i)).length===k);
+        if(!k||k===clues.length||solutions.length!==1)continue;
+        const answer=names[hidden],opts=shuffle(names.filter(x=>x!==answer)).slice(0,3);
+        if(opts.length<3)opts.push('条件だけでは決まらない');
+        return {...iqText(names.join('・')+'の中に当番が1人。次の証言のうち正しいのはちょうど'+k+'つです。'+clues.map(c=>'「'+c.line+'」').join('、')+'。当番は誰？',answer,[answer,...opts],'1人ずつ当番だと仮定し、正しい証言の数を数えます。'+names.map((nm,i)=>nm+'なら'+clues.filter(c=>c.f(i)).length+'つ').join('、')+'。'+k+'つになるのは '+answer+' だけです。'),proof:{names,k,statements:clues.map(c=>c.line)}};
+      }
+      return null;
+    }
+    case 'budget-optimization': {
+      const items=[...Array(level<2?4:5).keys()].map((id)=>({id,cost:r(3,25+level*5),pt:r(4,32+level*5)}));
+      const cap=r(15+level*4,39+level*9),n=level<2?2:3;
+      const legal=Array.from({length:2**items.length},(_,mask)=>items.filter((_,i)=>mask&(1<<i))).filter(group=>group.length===n&&group.reduce((s,x)=>s+x.cost,0)<=cap).map(group=>({group,sum:group.reduce((s,x)=>s+x.pt,0)}));
+      if(!legal.length)return null;
+      const best=Math.max(...legal.map(x=>x.sum)),ideal=legal.find(x=>x.sum===best).group;
+      return {...iqNumeric('予算は'+cap+'点。候補から異なる'+n+'つを選び、価格の合計は予算以内にします。各候補は「価格・得点」の順：'+items.map(({id,cost,pt})=>String.fromCharCode(65+id)+'（'+cost+'・'+pt+'）').join('、')+'。得点の合計は最大で何点？',best,'価格が予算以内の組だけを残し、得点を比べます。最大は '+ideal.map(({id})=>String.fromCharCode(65+id)).join('＋')+' の '+best+'点です。'),proof:{items,cap,n}};
+    }
+    case 'reverse-code': {
+      const alphabet='ABCDEFGH',n=level+3,shift=r(1,Math.min(level+2,6)),raw=Array.from({length:n},()=>r(0,7)),coding=raw.map(v=>(v+shift)%8);
+      const mode=r(0,2),flip=x=>mode===0?[...x].reverse():mode===1?[...x.slice(1),x[0]]:[x[x.length-1],...x.slice(0,-1)];
+      const codeList=flip(coding),label=x=>x.map(i=>alphabet[i]).join(''),answer=label(raw),candidates=new Set(),opts=[answer];
+      for(let i=0;i<raw.length&&opts.length<4;i++){const x=raw.map((v,j)=>j===i?(v+1)%8:v),s=label(x);if(!candidates.has(s)){candidates.add(s);opts.push(s)}}
+      const moves=['文字列を逆順にする','先頭の1文字を末尾へ移す','末尾の1文字を先頭へ移す'];
+      const undo=['逆順に戻し','最後の1文字を先頭に戻し','最初の1文字を末尾に戻し'];
+      return {...iqText('暗号は、各文字を A→B→…→H→A の輪で '+shift+' 文字進めてから、'+moves[mode]+'。暗号が '+label(codeList)+' なら元の文字列は？',answer,opts,'操作は逆順に戻します。まず'+undo[mode]+'、文字をそれぞれ'+shift+'つ戻すと '+answer+' です。'),proof:{shift,mode,codeList}};
+    }
   }
-  return null;
+}
+const IQ_EXTRA_FAMILIES=['set-overlap','position-movement','exclusive-logic','budget-optimization','reverse-code'];
+const IQ_LAST_FAMILIES='betsuhan-iq-last-families-v1';
+function iqMake(level,seen=new Set(),count=IQ_N,previousFamilies=[]){
+  const all=IQ_MAKERS[level],familyMap={};if(!all||!Number.isInteger(count)||count<1)return null;
+  all.forEach((maker,i)=>(familyMap[IQ_MAKER_FAMILIES[level][i]]??=[]).push(maker));
+  for(const family of IQ_EXTRA_FAMILIES)familyMap[family]=[()=>iqExtras(level,family)];
+  const picks=shuffle(Object.keys(familyMap)),previous=new Set(previousFamilies);
+  if(picks.length<count)return null;
+  if(previous.size===count&&picks.slice(0,count).every(f=>previous.has(f))){
+    const other=picks.findIndex(f=>!previous.has(f));if(other>=count)[picks[count-1],picks[other]]=[picks[other],picks[count-1]];
+  }
+  const items=[],used=new Set();
+  for(const family of picks.slice(0,count)){
+    let accepted;
+    for(let i=0;i<160;i++){
+      const options=familyMap[family],candidate=options[rng(options.length)]();
+      if(candidate&&!used.has(iqNoveltyKey(candidate))&&!seen.has(candidate.prompt)&&!seen.has(iqNoveltyKey(candidate))){accepted={...candidate,family,noveltyKey:iqNoveltyKey(candidate)};break}
+    }
+    if(!accepted)return null;
+    used.add(iqNoveltyKey(accepted));items.push(accepted);
+  }
+  return items;
 }
 function iqGo(level){
   if(!iqUnlocked(level))return false;
   const history=read(IQ_HISTORY,[]);
   if(!Array.isArray(history)||!history.every(x=>typeof x==='string')||!storageOK){noveltyAlert();return false}
-  const used=new Set([...history,...iqSessionSeen]);
-  const questions=iqMake(level,used);
+  const carried=typeof assignmentSeenKeys==='function'?assignmentSeenKeys('iq'):[];
+  const used=new Set([...history,...iqSessionSeen,...carried]);
+  const prev=read(IQ_LAST_FAMILIES,{}),last=Array.isArray(prev?.[level])?prev[level]:[];
+  const questions=iqMake(level,used,IQ_N,last);
   if(!questions){noveltyAlert();return false}
   const keys=questions.map(iqNoveltyKey);
-  if(!write(IQ_HISTORY,[...used,...keys])){noveltyAlert();return false}
+  if(!write(IQ_HISTORY,[...new Set([...history,...iqSessionSeen,...keys])])){noveltyAlert();return false}
   keys.forEach(k=>iqSessionSeen.add(k));
+  if(!write(IQ_LAST_FAMILIES,{...prev,[level]:questions.map(q=>q.family)})){noveltyAlert();return false}
   iq={level,questions,answers:[],score:0,saved:true};
   beginMission('iq-play');iqFocus();return true;
 }
@@ -932,7 +1096,7 @@ function wdTitle(){return nb('曜日当て')+nb('・'+WD_LEVELS[wd.level].name.s
 function wdPlay(){
   const i=wd.answers.length,x=wd.dates[i];
   return playScreen({back:'wd-leave',eyebrow:'任務遂行中'+(wd.retry?'・復習':''),title:wdTitle(),flow:FLOW_PLAIN,step:1,
-   body:'<p class="qcount">問 '+(i+1)+' / 5</p><h2 class="qtext wd-date readable-copy" tabindex="-1" data-wd-focus>'+formatReadable(x.base?wdPrompt(x):wdLabel(x))+'</h2>'+(x.base?'':'<p class="sub">この日は何曜日？</p>')+'<div class="wd-answers" role="group" aria-label="曜日を回答">'+WD_NAMES.map((n,k)=>btn(n,'wd-answer',false,'data-value="'+k+'"')).join('')+'</div>',
+   body:'<p class="qcount">問 '+(i+1)+' / '+wd.dates.length+'</p><h2 class="qtext wd-date readable-copy" tabindex="-1" data-wd-focus>'+promptLines(x.prompt)+'</h2><div class="wd-answers iq-answers'+wideOptions(x.options)+'" role="group" aria-label="選択肢">'+x.options.map((n,k)=>btn(formatReadable(n),'wd-answer',false,'data-value="'+k+'"')).join('')+'</div>',
    after:wdReference()});
 }
 function wdStamp(){
@@ -942,15 +1106,10 @@ function wdStamp(){
 }
 function wdResult(){
   const next=wd.level+1,goNext=!wd.retry&&wd.score===5&&!!WD_LEVELS[next],t=goNext?next:wd.level,[lv,topic]=WD_LEVELS[wd.level].name.split('：');
-  const items=wd.dates.map((x,i)=>{
-    const c=wdCalc(x),ok=wd.answers[i]===c.answer;
-    const reason=c.adjust?'うるう年の1・2月なので −1。':wdLeap(x.y)?'うるう年でも3月以降なので −1 しない。':'平年なので −1 しない。';
-    const shift=x.base?'基準日は'+WD_NAMES[wdCalc(x.base).answer]+'。'+(x.first==null?'':wdWeekShiftLabel(x.first)+'と'+wdShiftLabel(x.second)+'をまとめると、')+wdShiftLabel(x.delta)+'は'+wdLabel(x)+'（'+WD_NAMES[c.answer]+'）。':'';
-    return kv(x.base?wdPrompt(x):wdLabel(x),ok?'正解':'不正解')+'<p class="wd-math readable-copy">'+(shift?formatReadable(shift)+'<br>':'')+formatReadable([c.yy,c.q,c.code,x.d,c.century].join(' ＋ ')+(c.adjust?' − 1':'')+' ＝ '+c.total)+'<br>'+formatReadable('÷ 7 の余り '+c.answer+'。'+reason)+'</p>';
-  }).join('');
-  const bad=wd.dates.map((x,i)=>({x,c:wdCalc(x),a:wd.answers[i]})).filter(o=>o.a!==o.c.answer);
+  const items=wd.dates.map((q,i)=>kv('問 '+(i+1),wd.answers[i]===wdCorrectIndex(q)?'正解':'不正解')+reviewCopy(q,q.options[wd.answers[i]],q.why)).join('');
+  const bad=wd.dates.map((q,i)=>({q,a:q.options[wd.answers[i]]})).filter(({q,a})=>a!==q.answer);
   return dossier({stamp:outcomeHTML(wd.score,wd.dates.length,wd.retry),title:nb('曜日当て')+nb('・'+lv)+nb('（'+topic+'）'),sub:wd.retry?'':'初見の記録です。',items,
-    trip:bad.length?bad.map(o=>kv(o.x.base?wdPrompt(o.x):wdLabel(o.x),'「'+WD_NAMES[o.c.answer]+'」ではなく「'+WD_NAMES[o.a]+'」と報告')+aiReviewButton('曜日当て・'+lv,wdPrompt(o.x),WD_NAMES[o.a],WD_NAMES[o.c.answer],(o.x.base?'対象日は'+wdLabel(o.x)+'。':'')+'月コード '+o.c.code+'、世紀補正 '+o.c.century+'、補正 '+(o.c.adjust?'−1':'なし')+'、7で割った余り '+o.c.answer)).join(''):'<p class="sub">つまずきなし。全問一致。</p>',
+    trip:bad.length?bad.map(({q,a})=>kv(q.prompt,'「'+q.answer+'」ではなく「'+a+'」と報告')+aiReviewButton('曜日当て・'+lv,q.prompt,a,q.answer,q.why)).join(''):'<p class="sub">つまずきなし。全問一致。</p>',
     notice:wd.saved?'':'<p class="notice">端末に成績を保存できませんでした。</p>',
     next:btn(goNext?'次のステージへ':'再挑戦（新しい問題）','event-start',true,'data-event="weekday" data-stage="'+t+'"','btn-wide'),
     buttons:btn('難易度選択へ','mission',false,'data-event="weekday"','btn-quiet'),
@@ -1249,11 +1408,11 @@ const EVENTS=[
    return (rows?'<div class="card rectable"><table><thead><tr><th>ステージ</th><th>区分</th><th>初見ベスト</th><th>状態</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'')+(exam?'<div class="card"><p class="subcap">旧・視覚記憶の総合記録</p>'+exam+'</div>':'')+(free?'<div class="card"><p class="subcap">種目別の直近・自己ベスト</p>'+free+'</div>':'')+(recs?'<div class="card"><p class="subcap">最近の訓練</p>'+recs+'</div>':'');
   }},
  {id:'weekday',file:'02',name:'曜日当て',en:'CALENDAR INTELLIGENCE',lead:'日付から曜日を暗算。月コードから、月や年をまたぐ日付の推理まで。',flow:FLOW_PLAIN,
-  card:{image:'assets/mission-weekday.webp',summary:'生年月日の曜日や、指定日から前後した曜日を暗算する',meta:'全'+WD_LEVELS.length+'ステージ'},
+  card:{image:'assets/mission-weekday.webp',summary:'誕生日・予定変更・月間カレンダーを暗算で読み解く',meta:'全'+WD_LEVELS.length+'ステージ'},
   progress(){return{done:WD_LEVELS.filter((_,i)=>wdStats[i]?.cleared===true).length,total:WD_LEVELS.length}},
   next(){const i=WD_LEVELS.findIndex((_,k)=>!wdStats[k]?.cleared&&wdUnlocked(k));return i<0?null:{id:String(i),title:WD_LEVELS[i].name.split('：')[1],detail:WD_LEVELS[i].name.split('：')[0]+'・5問',seen:!!wdStats[i]}},
   after(id){const n=+id+1;return WD_LEVELS[n]?'曜日当て・'+WD_LEVELS[n].name.split('：')[0]:null},
-  stages(){return WD_LEVELS.map((l,i)=>{const r=wdStats[i],un=wdUnlocked(i),cl=!!r?.cleared,[lv,topic]=l.name.split('：');return{id:String(i),num:'0'+(i+1),status:cl?'cleared':!un?'locked':r?'attempted':'ready',fresh:r?.freshClear===true,title:lv,sub:topic,brief:{name:'曜日当て',rows:[['内容',esc(l.desc)],['報告','曜日を選択して報告']]}}})},
+  stages(){return WD_LEVELS.map((l,i)=>{const r=wdStats[i],un=wdUnlocked(i),cl=!!r?.cleared,[lv,topic]=l.name.split('：');return{id:String(i),num:'0'+(i+1),status:cl?'cleared':!un?'locked':r?'attempted':'ready',fresh:r?.freshClear===true,title:lv,sub:topic,brief:{name:'曜日当て',rows:[['内容',esc(l.desc)],['報告','問題に合う答えを選ぶ']]}}})},
   start(id){return wdGo(+id)},
   recent(){return null},
   panel(){return wdRecordPanel()},
