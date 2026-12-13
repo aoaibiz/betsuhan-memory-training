@@ -1245,7 +1245,7 @@ const EVENTS=[
    return (rows?'<div class="card rectable"><table><thead><tr><th>ステージ</th><th>区分</th><th>初見ベスト</th><th>状態</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'')+(exam?'<div class="card"><p class="subcap">配属審査</p>'+exam+'</div>':'')+(free?'<div class="card"><p class="subcap">種目別の直近・自己ベスト</p>'+free+'</div>':'')+(recs?'<div class="card"><p class="subcap">最近の訓練</p>'+recs+'</div>':'');
   }},
  {id:'weekday',file:'02',name:'曜日当て',en:'CALENDAR INTELLIGENCE',lead:'日付から曜日を暗算。月コードから、月や年をまたぐ日付の推理まで。',flow:FLOW_PLAIN,
-  card:{image:'assets/mission-weekday.webp',summary:'生年月日の曜日や、指定日から前後した曜日を暗算する',meta:'全5ステージ'},
+  card:{image:'assets/mission-weekday.webp',summary:'生年月日の曜日や、指定日から前後した曜日を暗算する',meta:'全'+WD_LEVELS.length+'ステージ'},
   progress(){return{done:WD_LEVELS.filter((_,i)=>wdStats[i]?.cleared===true).length,total:WD_LEVELS.length}},
   next(){const i=WD_LEVELS.findIndex((_,k)=>!wdStats[k]?.cleared&&wdUnlocked(k));return i<0?null:{id:String(i),title:WD_LEVELS[i].name.split('：')[1],detail:WD_LEVELS[i].name.split('：')[0]+'・5問',seen:!!wdStats[i]}},
   after(id){const n=+id+1;return WD_LEVELS[n]?'曜日当て・'+WD_LEVELS[n].name.split('：')[0]:null},
@@ -1255,12 +1255,12 @@ const EVENTS=[
   panel(){return wdRecordPanel()},
   extra(){return wdReference()}},
  {id:'iq',file:'03',name:'IQチャレンジ',en:'REASONING',lead:'数や条件のルールを読み解く。正式なIQ測定ではありません。',flow:FLOW_PLAIN,
-   card:{image:'assets/mission-iq.webp',summary:'数列・規則・論理の5問に挑む',meta:'全5ステージ'},
+   card:{image:'assets/mission-iq.webp',summary:'数列・規則・論理の5問に挑む',meta:'全'+IQ_LEVELS.length+'ステージ'},
    progress(){return{done:IQ_LEVELS.filter((_,i)=>iqStats[i]?.cleared===true).length,total:IQ_LEVELS.length}},
    next(){const i=IQ_LEVELS.findIndex((_,k)=>!iqStats[k]?.cleared&&iqUnlocked(k));return i<0?null:{id:String(i),title:IQ_LEVELS[i].name,detail:IQ_LEVELS[i].topic+'・5問',seen:!!iqStats[i]}},
    after(id){const s=IQ_LEVELS[+id+1];return s?'IQチャレンジ・'+s.name:null},
    stages(){return IQ_LEVELS.map((l,i)=>{const r=iqStats[i];return{id:String(i),status:r?.cleared?'cleared':!iqUnlocked(i)?'locked':r?'attempted':'ready',title:l.name,sub:l.topic,brief:{name:'IQチャレンジ',rows:[['出題',esc(l.topic)+'から5問'],['合格条件','全問正解で次が解放'],['得点','正式なIQ値ではありません']]}}})},
-   start(id){return /^[0-2]$/.test(id)&&iqGo(Number(id))},recent(){return null},
+   start(id){return /^\d+$/.test(id)&&iqGo(Number(id))},recent(){return null},
    panel(){const rows=IQ_LEVELS.map((l,i)=>iqStats[i]?kv(l.name,(iqStats[i].best??0)+' / '+IQ_N+(iqStats[i].cleared?'・合格':'')):'').join('');return rows?'<div class="card paper">'+rows+'</div>':''}}
  ,...FIELD_CONFIGS.map(fieldEvent)
 ];
