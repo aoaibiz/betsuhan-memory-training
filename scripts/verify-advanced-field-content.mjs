@@ -99,4 +99,3 @@ for(const level of [1,2,3]) {
   assert.equal(generateMental(level).questions.length,5);
 }
 console.log('4,000 reception rounds verified: exact cue/options, portrait disjoints; 20,000 mental answers independently verified.');
-
