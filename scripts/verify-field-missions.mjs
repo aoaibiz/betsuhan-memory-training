@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE||'playwright');
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
- if(path!=='/'&&!/^\/assets\/[a-z0-9_.-]+$/i.test(path)){res.writeHead(404).end();return}
+ if(path!=='/'&&!/^\/assets\/(?:radio-voice\/)?[a-z0-9_.-]+$/i.test(path)){res.writeHead(404).end();return}
  const file=path==='/'?'index.html':path.slice(1);
  const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',svg:'image/svg+xml',mp3:'audio/mpeg',jpg:'image/jpeg',webp:'image/webp',png:'image/png'};
  try{const data=await readFile(new URL('../'+file,import.meta.url));res.writeHead(200,{'Content-Type':types[file.split('.').at(-1)]||'application/octet-stream'}).end(data)}
@@ -24,11 +24,14 @@ try{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.clock.install();
   await page.addInitScript(()=>{
-   const synth=window.speechSynthesis;
-   window.radioMock={messages:[],cancels:0};
-   synth.getVoices=()=>[];
-   synth.speak=msg=>{radioMock.messages.push(msg)};
-   synth.cancel=()=>{radioMock.cancels++};
+   // Web Audio stand-in: the mp3 parts are really fetched from the server, decoding/playing is recorded.
+   window.radioMock={sources:[],contexts:0,closed:0,speak:0};
+   class Ctx{constructor(){radioMock.contexts++;this.currentTime=0;this.state='running';this.destination={}}
+    resume(){return Promise.resolve()}close(){radioMock.closed++;return Promise.resolve()}
+    decodeAudioData(data,ok){const b={duration:1,bytes:data.byteLength};ok(b);return Promise.resolve(b)}
+    createBufferSource(){return {connect(){},start(t){this.when=t;radioMock.sources.push(this)},stop(){this.stopped=true}}}}
+   window.AudioContext=Ctx;window.webkitAudioContext=Ctx;
+   if(window.speechSynthesis)window.speechSynthesis.speak=()=>{radioMock.speak++};
   });
   const action=(a,s='')=>page.locator('button[data-action="'+a+'"]'+s);
   const go=async(id,n=0)=>{
@@ -51,11 +54,13 @@ try{
     await action('field-distractor').first().click();
    }
    if(id==='radio'){
+    const want=await page.evaluate(()=>{radioMock.sources=[];return window.BetsuhanMissionContent.radioClips(fieldRound.pack.transcript).length});
     await action('field-show').click();
-    const mock=await page.evaluate(()=>({lang:radioMock.messages.at(-1).lang,text:radioMock.messages.at(-1).text,hidden:!document.body.textContent.includes(radioMock.messages.at(-1).text)}));
-    assert.equal(mock.lang,'ja-JP');assert.equal(mock.hidden,true);assert.match(mock.text,/変更/);
+    await page.waitForFunction(n=>radioMock.sources.length===n,want);
+    const mock=await page.evaluate(()=>({bytes:radioMock.sources.every(s=>s.buffer.bytes>1500),hidden:!document.body.textContent.includes(fieldRound.pack.transcript.split('\n')[1]),speak:radioMock.speak,changes:/変更/.test(fieldRound.pack.transcript)}));
+    assert.equal(mock.bytes,true);assert.equal(mock.hidden,true);assert.equal(mock.speak,0);assert.equal(mock.changes,true);
     assert.equal(await action('field-answer').count(),0);
-    await page.evaluate(()=>radioMock.messages.at(-1).onend());
+    await page.evaluate(()=>radioMock.sources.at(-1).onended());
    }
    await page.locator('.iq-prompt').waitFor();
   };
@@ -104,19 +109,23 @@ try{
     await solve(true,2);
    }
   }
+  await page.route('**/assets/radio-voice/**',r=>r.abort());
   await go('radio');await action('field-show').click();
-  await page.evaluate(()=>radioMock.messages.at(-1).onerror());
+  await page.getByText('この回は採点しません。').waitFor();
   assert.match(await page.locator('main').innerText(),/再生できません/);
   assert.equal(await action('field-answer').count(),0);
-  await action('field-leave').click();await go('radio');await action('field-show').click();
+  await page.unroute('**/assets/radio-voice/**');
+  await action('field-leave').click();await go('radio');
+  await page.evaluate(()=>{radioMock.sources=[]});await action('field-show').click();
+  await page.waitForFunction(()=>radioMock.sources.length>0&&typeof radioMock.sources.at(-1).onended==='function');
   await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'))});
-  await page.evaluate(()=>radioMock.messages.at(-1).onend());
+  assert.equal(await page.evaluate(()=>radioMock.sources.every(s=>s.stopped&&!s.onended)),true);
   assert.match(await page.locator('main').innerText(),/中断/);
   assert.equal(await action('field-answer').count(),0);
   const saved=await page.evaluate(keys=>Object.fromEntries(keys.map(k=>[k,JSON.parse(localStorage.getItem(k))])),Object.keys(legacy));
   assert.deepEqual(saved,legacy);
   assert.deepEqual(errors,[]);
-  console.log(width+'px: 6 cards, new modes fresh retry/reload, 5/5 unlock, portrait/interlude, speech contract/error/cancel, numeric input, old records');
+  console.log(width+'px: 6 cards, new modes fresh retry/reload, 5/5 unlock, portrait/interlude, radio audio contract/error/cancel, numeric input, old records');
   await page.close();
  }
 }finally{await browser?.close();server.close()}
