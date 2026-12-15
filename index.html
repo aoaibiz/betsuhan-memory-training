@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101319"><meta name="robots" content="noindex,nofollow,noarchive"><title>別班配属テスト｜司令室</title><meta name="app-revision" content="review-ai-20261212"><style>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101319"><meta name="robots" content="noindex,nofollow,noarchive"><title>別班配属テスト｜司令室</title><meta name="app-revision" content="apple-motion-swipe-all-v4"><style>
 :root{
   --washi:#f3eee1; --washi-card:#faf7ec; --sand:#e7ddc6; --sand-dk:#d8ccab;
   --sumi:#201a13; --sumi-2:#4a4234;
@@ -455,6 +455,34 @@ h1,h2,h3,.kv>b,.kv>span,.note,.brief dd,td{
 @media(hover:hover){.mission-card:hover,.genre-card:hover{border-color:#9a8462;background:#222c3a}.mission-card:hover .mission-arrow,.genre-card:hover .mission-arrow{background:#2e3a4c}}
 
 .field-face-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:min(100%,440px);margin-inline:auto}.field-face-options .btn{display:grid;place-items:center;align-content:center;gap:5px;min-width:0;padding:8px}.field-face-options .field-face{width:min(100%,108px);height:auto;aspect-ratio:1;display:block;margin:0}.field-face-options span{font-size:.82rem}
+</style>
+<style>
+/* Mission navigation: feedback on contact, with no delay before either action. */
+@media(prefers-reduced-motion:no-preference){
+  .command-entry,.mission-card,.genre-card,.mission-back,.ranked-stages .stage:not(:disabled){
+    transition:transform 180ms cubic-bezier(.2,.8,.2,1);
+  }
+  .command-entry:active,.mission-card:active,.genre-card:active,.mission-back:active,.ranked-stages .stage:not(:disabled):active{
+    transform:scale(.985);transition-duration:0ms;
+  }
+}
+.command-entry:active,.mission-card:active,.genre-card:active,.mission-back:active,.ranked-stages .stage:not(:disabled):active{
+  background-color:#253040;
+}
+/* Keep the back control fixed and clickable; animate only the changing body. */
+#app[data-enter="1"][data-page="stages"] .mission-screen{animation:none}
+.mission-gesture-hint{
+  display:inline-flex;align-items:center;gap:9px;margin:0 0 12px;
+  color:var(--sumi-2);font-size:.79rem;line-height:1.55;
+  user-select:none;-webkit-user-select:none;cursor:grab;
+}
+.mission-gesture-hint::before{content:"";width:24px;height:3px;border-radius:4px;background:var(--brass-lt);opacity:.75}
+.mission-gesture-hint:active{cursor:grabbing}
+#app[data-can-swipe-back] .screen,.ai-review-dialog[open]{touch-action:pan-y pinch-zoom}
+#app[data-can-swipe-back] .main{overflow-x:clip}
+
+
+
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
@@ -1644,11 +1672,159 @@ function stagesPage(){
   }else{
     body='<div class="mission-genres">'+groups.map(g=>{const ranked=g.items.filter(s=>!s.practice),done=ranked.filter(s=>s.status==='cleared').length;const k=MODULES[g.id];return '<button class="genre-card paper" data-action="mission" data-event="'+esc(e.id)+'" data-group="'+esc(g.id)+'"><span class="genre-icon" aria-hidden="true">'+(k?iconImg(k.icon):IC.mission)+'</span><span class="genre-info"><b>'+esc(g.name)+'</b>'+(k?'<small>'+esc(k.desc)+'</small>':'')+'<small class="genre-count">'+done+'/'+ranked.length+' 合格</small></span><span class="mission-arrow" aria-hidden="true">→</span></button>'}).join('')+'</div>';
   }
-  return '<section class="screen mission-screen" aria-labelledby="h-mis">'+missionHeading('FILE '+esc(e.file),track?.name||e.name,back)+body+'</section>';
+  return '<section class="screen mission-screen" aria-labelledby="h-mis">'+missionHeading('FILE '+esc(e.file),track?.name||e.name,back+'<p class="mission-gesture-hint">画面を右にスワイプで戻る</p>')+body+'</section>';
 }
-function showMissions(id,group){
-  exitCampaign();state.menuEvent=id||null;state.menuGroup=group||null;setPage('stages');document.getElementById('h-mis')?.focus({preventScroll:true});
+const missionReturn=new Map();
+function missionMenuKey(event,group){return (event||'')+'|'+(group||'')}
+function showMissions(id,group,trigger){
+  const oldEvent=state.menuEvent,oldGroup=state.menuGroup;
+  const fromMenu=state.page==='stages',toKey=missionMenuKey(id,group);
+  const forward=trigger?.matches('.mission-card,.genre-card');
+  const returning=fromMenu&&trigger?.matches('.mission-back');
+  if(fromMenu&&forward){
+    missionReturn.set(missionMenuKey(oldEvent,oldGroup),{
+      event:trigger.dataset.event,group:trigger.dataset.group,scroll:window.scrollY
+    });
+  }else if(!fromMenu&&!id)missionReturn.clear();
+  exitCampaign();state.menuEvent=id||null;state.menuGroup=group||null;setPage('stages');
+  const destination=returning&&missionReturn.get(toKey);
+  if(destination){
+    const card=[...app.querySelectorAll('.mission-card,.genre-card')].find(b=>
+      b.dataset.event===destination.event&&b.dataset.group===destination.group);
+    if(card){
+      window.scrollTo({top:destination.scroll,behavior:'instant'});
+      card.focus({preventScroll:true});
+      if(!REDUCE()&&card.animate)card.animate([{transform:'scale(.965)'},{transform:'scale(1.009)',offset:.72},{transform:'scale(1)'}],
+        {duration:275,easing:'cubic-bezier(.2,.72,.25,1)'});
+      const visible=card.getBoundingClientRect();
+      if(visible.bottom<=0||visible.top>=window.innerHeight)card.scrollIntoView({block:'nearest',behavior:'instant'});
+    }
+  }
+  if(!destination||!app.contains(document.activeElement))document.getElementById('h-mis')?.focus({preventScroll:true});
+  const body=app.querySelector('.mission-cards,.mission-genres,.ranked-stages');
+  if(!REDUCE()&&body?.animate){
+    body.animate([{transform:'translateX('+(returning?-18:34)+'px)',opacity:.48},
+      {transform:'translateX(0)',opacity:1}],{duration:285,easing:'cubic-bezier(.16,1,.3,1)'});
+  }
 }
+// Common navigation; no question replay, score writes or browser history mutation.
+const SWIPE_BACK={
+  stages:'.brief:not(.closing) [data-action="brief-close"],.mission-back',
+  brief:'.playbar [data-action]',stage:'.playbar [data-action]',question:'.playbar [data-action]',
+  'weekday-play':'.playbar [data-action]','iq-play':'.playbar [data-action]','field-play':'.playbar [data-action]',
+  'assignment-question':'.playbar [data-action]','assignment-next':'.playbar [data-action]',
+  result:'.playbar [data-action],.screen [data-action="mission"],.screen [data-action="home"]',
+  'weekday-result':'.playbar [data-action],.screen [data-action="mission"]',
+  'iq-result':'.screen [data-action="mission"]','field-result':'.screen [data-action="mission"]',
+  'assignment-result':'.screen [data-action="exam-menu"]','exam-result':'.screen [data-action="exam-menu"]',
+  'exam-menu':'.screen .mission-back',records:'@records',training:'@home'
+};
+const swipeConfirmPages=new Set(['brief','stage','question','weekday-play','iq-play','field-play',
+  'assignment-question','assignment-next']);
+let recordsReturn=null,missionDrag=null,missionSettle=null;
+function goFromRecords(){
+  const saved=recordsReturn;recordsReturn=null;
+  setPage(saved?.page||'home');
+  if(saved)window.scrollTo({top:saved.scroll,behavior:'instant'});
+}
+function backTarget(page,dialog){
+  const selector=dialog?'.ai-review-close':SWIPE_BACK[state.page];
+  if(!selector)return null;
+  let button=null;
+  if(!dialog&&state.page==='stages')button=page.querySelector('.brief:not(.closing) [data-action="brief-close"]');
+  if(selector==='@records')return {run:goFromRecords,confirm:false};
+  if(selector==='@home')return {run:()=>{exitCampaign();setPage('home')},confirm:false};
+  button=button||page.querySelector(selector.replaceAll('.screen ',''));
+  if(!button||button.disabled)return null;
+  return {run:()=>{if(button.isConnected)button.click()},confirm:!dialog&&swipeConfirmPages.has(state.page),
+    overlay:dialog||button.dataset.action==='brief-close',motionTarget:button.dataset.action==='brief-close'?button.closest('.brief'):null};
+}
+const missionDragTransform=x=>'translate3d('+x+'px,0,0)';
+function startMissionDrag(e){
+  if(missionDrag||e.target.closest('button[data-action="brief-close"],.mission-back,.playbar button,.ai-review-close,input,textarea,select,a,[contenteditable],summary'))return;
+  if(e.kind==='touch'&&e.clientX<18)return; // leave the browser's native edge gesture alone
+  const dialog=e.target.closest('.ai-review-dialog[open]');
+  if(!dialog&&document.querySelector('.ai-review-dialog[open]'))return;
+  const screen=dialog||e.target.closest('#app .screen');
+  if(!screen||(e.kind==='mouse'&&!e.target.closest('h1,h2,.mission-head,.playbar,.ai-review-dialog')))return;
+  const back=backTarget(screen,dialog);
+  if(!back)return;
+  const page=back.motionTarget||screen;
+  let carried=0;
+  if(missionSettle?.page===page){
+    const t=getComputedStyle(page).transform;
+    carried=t==='none'?0:new DOMMatrixReadOnly(t).m41;
+    missionSettle.animation.cancel();missionSettle=null;
+    page.style.transform=missionDragTransform(carried);
+  }
+  missionDrag={page,back,id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp,
+    sampleX:e.clientX,sampleT:e.timeStamp,v:0,travel:0,offset:carried,display:carried,active:false};
+}
+function moveMissionDrag(e){
+  const g=missionDrag;if(!g||e.pointerId!==g.id||!g.page.isConnected)return false;
+  const dx=e.clientX-g.x,dy=e.clientY-g.y;
+  if(!g.active){
+    if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){finishMissionDrag(e,true);return}
+    if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(dy)*1.2)return;
+    if(dx<0&&!g.offset){missionDrag=null;return}
+    g.active=true;if(e.kind==='mouse')g.page.setPointerCapture?.(g.id);
+  }
+  const elapsed=e.timeStamp-g.sampleT;
+  if(elapsed>=6){g.v=(e.clientX-g.sampleX)/elapsed;g.sampleX=e.clientX;g.sampleT=e.timeStamp}
+  g.travel=Math.max(0,g.offset+dx);
+  const free=Math.min(145,g.travel);
+  g.display=free+(g.travel>145?(g.travel-145)*.24:0);
+  if(!REDUCE())g.page.style.transform=missionDragTransform(g.display);
+  return true;
+}
+function finishMissionDrag(e,cancelled){
+  const g=missionDrag;if(!g||g.id!==e.pointerId)return;
+  missionDrag=null;
+  if(!g.page.isConnected)return;
+  const v=e.timeStamp-g.sampleT<95?g.v:0;
+  const threshold=Math.min(105,g.page.clientWidth*.26);
+  const go=!cancelled&&g.active&&(g.travel>=threshold&&v>-.45||g.travel>=35&&v>.55);
+  if(go&&(g.back.confirm||g.back.overlay)){g.page.style.transform='';g.back.run();return}
+  if(!g.display||REDUCE()||typeof g.page.animate!=='function'){
+    g.page.style.transform='';if(go)g.back.run();return;
+  }
+  const end=go?Math.min(g.page.clientWidth+24,g.display+165+Math.max(0,v)*45):0;
+  const frames=go?[{transform:missionDragTransform(g.display),opacity:1},{transform:missionDragTransform(end),opacity:.12}]:
+    [{transform:missionDragTransform(g.display)},{transform:missionDragTransform(g.display>18?-3:0),offset:.76},{transform:missionDragTransform(0)}];
+  const animation=g.page.animate(frames,{duration:go?Math.max(105,155-Math.max(0,v)*40):245,
+    easing:'cubic-bezier(.15,.85,.22,1)',fill:'forwards'});
+  const settle={page:g.page,animation};missionSettle=settle;
+  animation.onfinish=()=>{
+    if(missionSettle!==settle)return;
+    missionSettle=null;g.page.style.transform='';animation.cancel();
+    if(go&&g.page.isConnected)g.back.run();
+  };
+}
+const mouseDragEvent=e=>({kind:'mouse',pointerId:e.pointerId,target:e.target,
+  clientX:e.clientX,clientY:e.clientY,timeStamp:e.timeStamp});
+document.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='touch'&&e.isPrimary&&e.button===0)startMissionDrag(mouseDragEvent(e));
+});
+document.addEventListener('pointermove',e=>{if(e.pointerType!=='touch')moveMissionDrag(mouseDragEvent(e))});
+window.addEventListener('pointerup',e=>{if(e.pointerType!=='touch')finishMissionDrag(e,false)});
+window.addEventListener('pointercancel',e=>{if(e.pointerType!=='touch')finishMissionDrag(e,true)});
+document.addEventListener('lostpointercapture',e=>{if(e.pointerType!=='touch')finishMissionDrag(e,true)});
+const touchDragEvent=(e,t)=>({kind:'touch',pointerId:'touch:'+t.identifier,
+  target:e.target,clientX:t.clientX,clientY:t.clientY,timeStamp:e.timeStamp});
+document.addEventListener('touchstart',e=>{
+  if(e.touches.length===1)startMissionDrag(touchDragEvent(e,e.touches[0]));
+  else if(typeof missionDrag?.id==='string')finishMissionDrag({pointerId:missionDrag.id,timeStamp:e.timeStamp},true);
+},{passive:true});
+document.addEventListener('touchmove',e=>{
+  const t=Array.from(e.touches).find(t=>'touch:'+t.identifier===missionDrag?.id);
+  if(t&&moveMissionDrag(touchDragEvent(e,t))&&e.cancelable)e.preventDefault();
+},{passive:false});
+for(const event of ['touchend','touchcancel'])document.addEventListener(event,e=>{
+  const t=Array.from(e.changedTouches).find(t=>'touch:'+t.identifier===missionDrag?.id);
+  if(!t)return;
+  if(missionDrag.active&&e.cancelable)e.preventDefault();
+  finishMissionDrag(touchDragEvent(e,t),event==='touchcancel');
+},{passive:false});
 function briefHTML(e,s){
   const b=s.brief||{name:e.name,rows:[['内容',esc(e.lead)]]};
   return '<div class="brief" role="region" aria-label="任務指令"><p class="en">BRIEF — 取扱注意</p><h3 tabindex="-1">'+nb(esc(b.name))+nb('・'+esc(s.title))+'</h3><dl>'+b.rows.map(([t,d])=>'<dt>'+t+'</dt><dd>'+d+'</dd>').join('')+'</dl><div class="btnrow">'+btn('この任務を開始する','event-start',true,'data-event="'+esc(e.id)+'" data-stage="'+esc(s.id)+'"')+btn('閉じる','brief-close')+'</div></div>';
@@ -1822,12 +1998,12 @@ function render(){
   }
   const key=[p,layer,p==='stages'?state.menuEvent:'',p==='stages'?state.menuGroup:'',state.phase,state.index,state.boardIndex,!!(sealUI&&sealUI.face),wd?wd.answers.length:'',p==='iq-play'?iq?.answers.length:''].join('|');
   const enter=key!==lastKey&&!(p==='stage'&&state.phase==='show');lastKey=key;
-  app.dataset.page=p;app.dataset.layer=layer;app.dataset.enter=enter?'1':'';
+  app.dataset.page=p;if(SWIPE_BACK[p])app.dataset.canSwipeBack='1';else delete app.dataset.canSwipeBack;app.dataset.layer=layer;app.dataset.enter=enter?'1':'';
   app.innerHTML=layer==='ura'?'<div class="shell focus"><main class="main"><div class="wrap">'+inner+'</div></main></div>':shell(inner,p);
   const root=document.documentElement;if(root&&root.dataset)root.dataset.layer=layer;
   document.title='別班配属テスト｜'+(TITLES[p]??'視覚記憶訓練');
 }
-function leave(){if(['brief','stage','question','result'].includes(state.page)&&!confirm('現在の訓練を終了してメニューに戻りますか？'))return;if(state.stageId){showMissions('memory',state.kind);return}exitCampaign();setPage('home')}
+function leave(){if(['brief','stage','question'].includes(state.page)&&!confirm('現在の訓練を終了してメニューに戻りますか？'))return;if(state.stageId){showMissions('memory',state.kind);return}exitCampaign();setPage('home')}
 app.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const a=b.dataset.action;switch(a){
  case 'start-assignment-test':assignmentStart(Number(b.dataset.level));break;
  case 'assignment-answer':assignmentAnswer(b.dataset.value);break;
@@ -1842,13 +2018,13 @@ app.addEventListener('click',e=>{const b=e.target.closest('button[data-action]')
  case 'iq-answer':iqAnswer(b.dataset.value);break;
  case 'iq-leave':if(confirm('現在の訓練を終了しますか？'))showMissions('iq');break;
  case 'wd-answer':wdAnswer(+b.dataset.value);break;
- case 'wd-leave':if(confirm('現在の訓練を終了しますか？'))showMissions('weekday');break;
- case 'mission':showMissions(b.dataset.event,b.dataset.group);break;
+ case 'wd-leave':if(state.page==='weekday-result'||confirm('現在の訓練を終了しますか？'))showMissions('weekday');break;
+ case 'mission':showMissions(b.dataset.event,b.dataset.group,b);break;
  case 'home':exitCampaign();setPage('home');break;
- case 'leave':if(isVisibleStage())interrupt();leave();break;
+ case 'leave':leave();break;
  case 'exam-menu':exitCampaign();setPage('exam-menu');document.getElementById('h-mis')?.focus({preventScroll:true});break;
  case 'training':exitCampaign();setPage('training');break;
- case 'records':exitCampaign();setPage('records');break;
+ case 'records':if(state.page!=='records'){recordsReturn={page:state.page,scroll:window.scrollY};setPage('records')}break;
  case 'duration':if(!DURATIONS.includes(+b.dataset.value))break;state.duration=+b.dataset.value;prefs.duration=state.duration;write(PREF,prefs);render();break;
  case 'train':state.exam=null;launch(b.dataset.kind);break;
  case 'exam-start':startExam();break;
